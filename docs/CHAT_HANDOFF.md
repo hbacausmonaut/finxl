@@ -16,10 +16,31 @@
 ---
 
 ## Approved to build
-*Goal: close v1. No fixed deadline. Order: item 3.4 → 3.5 → 4 → 5.*
+*Current goal (2026-11-25): **parser v1.1**, item 7. The roadmap after it: pre-extracted database (Nifty 50, then Nifty 100), then features (ratios, charts, MCP).*
 
-> **2026-11-04: CLOUD RUN APPROVED.** Harsh wants to use his expiring Claude Code on the web credits (they expire 2026-11-05) to run items 3.4, 3.5, 4 and 5 in parallel cloud sessions. **Item 6 below comes first**: the setup, then launching three cloud sessions. Full instructions and the three session prompts are in **`CLOUD_PLAN.md`**. **Update (16:05):** the gold set's second reader is now **Claude itself** (not Gemini), and leftover credits go to a larger AI-verified "silver" set. See CLOUD_PLAN.md, "Gold and silver sets". Harsh approves item 6 and the cloud run in one go when he reads the plan. After that, work autonomously and only ping him for the "Ping Harsh only if" cases in CLOUD_PLAN.md. This one-time go-ahead replaces the usual "ask before each item" rule for this run.
+### 7. Parser v1.1: clean, aligned statements (approved by Harsh via chat, 2026-11-25). DO THIS NOW
+Full spec: **`docs/PARSER_PLAN.md`**. Phases 0 → 4, in order:
+- **0:** scoreboard and test sets; product limited to FY2017–26
+- **1:** clean the input (glyphs, wrapped labels, page furniture, units and scale guard)
+- **2:** tag rows by meaning, self-mined synonyms, merge by tag, fill the Summary from tags
+- **3:** tie-outs and green/amber/red cell status
+- **4:** the improvement loop
 
+Scope: FY2017–FY2026, non-financial companies only, no local or paid AI.
+
+How this item runs:
+- **Ask Harsh once** before starting Phase 0. After that, work phase by phase **without asking per step**.
+- **Run in usage-aware chunks** (PARSER_PLAN "Running schedule and usage budget"). Harsh allows up to **95% of each 5-hour window** without asking. Start a chunk only if it will finish before 95%. Otherwise wait for the reset and continue on your own. Weekly cap: 80%.
+- **Stop at the ⏸ review points** (end of Phases 0–3, the synonym review, every 5 Phase-4 rounds), write `docs/LOOP_REPORT.md`, and wait. Chat reviews it when Harsh says "sync", and replies here under **Chat review**. While waiting, only chunks marked (S) may run.
+- Don't merge loop branches to `main` before chat approves them.
+- Synonyms go live only after chat review (PARSER_PLAN 2.4).
+
+**Done when:** the "Overall done" criteria in PARSER_PLAN are met.
+
+#### Chat review
+*(Chat writes verdicts here: approved / send back / changes, plus synonym decisions.)*
+
+### Earlier items (DocFetcher era, all closed)
 ### 6. Cloud setup + launch (approved 2026-11-04; do this FIRST, from the local Claude Code)
 See `CLOUD_PLAN.md`, Part 1 (setup) and Part 2 (launch). **Done when:**
 - the repo is on GitHub as a private repo, with the Claude GitHub App installed
@@ -106,7 +127,7 @@ Build a review screen in the Streamlit app so Harsh can check extracted figures 
 - Batch run on 500 companies (still being discussed)
 - Quarterly results
 - MCP server
-- Standardised chart of accounts, notes to accounts
+- Standardised chart of accounts as a separate sheet (the Summary is the standardised view; see item 7), notes to accounts
 - Source-page link in each year's column header (e.g. "FY2025 · p.212" opening the PDF at that page). **Agreed idea, queued for after the final tests.** Note: use the PDF page position, not the printed page number
 
 ## Questions for chat
@@ -117,8 +138,10 @@ Build a review screen in the Streamlit app so Harsh can check extracted figures 
 - **Who checked the gold set and audit (2026-11-08):** Harsh asked Claude to finish these. Claude decided 5 of the 9 gold items and all 100 audit figures, and Claude was also the gold set's second reader. Each answer is marked. **Answered 2026-11-08 by Harsh: yes, these count as human-verified.**
 - **Scale check (2026-11-08):** the arithmetic checks can't see a wrong unit, so DIXON's 100x error counted as OK (#93). Item 5 should consider a check that fails a statement when a year is out of scale with its neighbours or with Screener/NSE. Is that in scope?
 
+  **Answered 2026-11-25 (via chat):** yes, as the scale guard in item 7, Phase 1.6.
 - **Reliability redesign (Harsh, 2026-11-08):** Harsh's first priority is 98-99% accuracy in amounts, on companies the tool hasn't seen, without adding more format rules. Proposal from Claude Code: (1) a 20-company holdout set, never used for fixing, as the headline score; (2) guardrails that make each amount prove itself: every printed number accounted for, scale check, tie-outs between statements, same year compared across two reports, NSE/Screener results feeding the status; (3) statements marked OK only with evidence, and each amount shown green, amber or red; (4) rebuild row and column reading on page geometry (alignment, font, indent), replacing text patterns; (5) AI second reader only on pages that fail. Rough estimate 2-3 weeks. To decide: does this replace item 5, is the target per amount on the holdout set, and is the amber/red marking wanted in the Excel? Not started.
 
+  **Answered 2026-11-25 (via chat):** partly in item 7. The holdout set is Phase 0, tie-outs and cell colours are Phase 3, and two-report agreement is Phase 3. The page-geometry rebuild and the AI second reader are **not** in item 7.
 - **Merging the new frontend with the engine (Harsh, 2026-11-23):** Harsh asked for a merge plan for the Next.js frontend in `frontend/` (redesign on branch `redesign-v3`, mock data only). Plan: `docs/FRONTEND_MERGE_PLAN.md`. It needs a small local API (FastAPI) around `finxl.run`, which is under **Not approved** ("Hosted web app / FastAPI backend"). To decide: (1) approve a local-only, single-user API, or wait for PROJECT_PLAN Phase 4; (2) order against item 5 and the reliability redesign; (3) which UI features may be hidden for v1 (restated toggle, per-figure second readings, label suggestions); (4) fold `frontend/` into this repo or keep it separate; (5) confirm `redesign-v3` is the version to merge. Phases 1–4 of the plan change no extraction code. Not started.
   **Answered 2026-11-23 by Harsh (in the Claude Code session, directly):**
   - All merge phases are approved. The Streamlit UI is retired, and its files are kept in `dev/legacy_streamlit/`.
@@ -131,6 +154,31 @@ Build a review screen in the Streamlit app so Harsh can check extracted figures 
   - `redesign-v3` is the version merged.
   - V2, in about a month: a ratio analysis tab in the app and the Excel, an Excel redesign, and the parser trained on 10 years.
   - Item 5 and the reliability redesign are not part of this work.
+
+- **Parser cleanup after the first live runs (Harsh, 2026-11-25):** Harsh's RELIANCE FY2014–26 and INFY FY2021–26 workbooks from the live beta. INFY is mostly clean; RELIANCE shows these general patterns:
+  - page strips with page numbers ("Corporate 02 Management 55 148 Financial 256…") read as rows, sometimes with page numbers as values
+  - ₹ read as "I" ("Basic (in I)")
+  - one line split over two rows when its wording or case changes, even when both rows carry the same year ("Profit for the year/Year", "Total Revenue"/"Total Income")
+  - wrapped labels kept as two rows
+  - column header "Apr 2015" instead of "Mar 2015"
+  - PBT missing for FY2025–26; Total equity missing before FY2022
+  - Summary formulas point at a different row each year, so metrics and ratios are blank or wrong
+  - pre-Ind AS years (FY2014–16) in a second layout (Reserves and Surplus, Minority Interest) that was never tested (test range is FY2020–26)
+
+  Harsh wants these fixed, including the old years, but is holding the go-ahead for this chat. To decide: approve as an item, and its "done when". Not started.
+  **Answered 2026-11-25 by Harsh (via chat):** approved, as item 7 (`docs/PARSER_PLAN.md`). Range is **FY2017–26 only**, so the pre-Ind AS layout (FY2014–16) is out for now. KAYNES (a 10× unit error) was added as evidence.
+- **Regression scope on the new laptop (2026-11-25):** this laptop has no PDF cache and no Python environment. A full 100-company regression downloads about 700 reports (~10 GB) and takes several hours. Options: focused check (RELIANCE, INFY, the 5 gold companies) then full in the background; focused only; or full before every commit. To decide.
+  **Answered 2026-11-25 (via chat):** per round, GOLD plus the touched companies; a full REG run in the background at the end of each phase (PARSER_PLAN Phase 0).
+- **Nifty 100 showcase (Harsh, 2026-11-25):** Harsh wants extra care for Nifty 100 companies, which are the most likely to be tried at a showcase. Claude Code's proposal: pull the Nifty 100 list and compare it with `dev/tests/companies.json`; run all of them over FY2017–26; fix recurring patterns, most frequent first, with regression and gold after each fix; optionally pre-run them on the server so showcase requests are served from checked results. To decide: approve, year range, what "done" means.
+  **Answered 2026-11-25 by Harsh (via chat):** folded into item 7 (Nifty 50 first, then Nifty 100, non-financial only, FY2017–26). Pre-running on the server becomes the later "database" item, after item 7.
+- **Static Schedule III template (Harsh's idea, 2026-11-25):** fill a fixed accounting-standard format instead of the report's own rows. This is "Standardised chart of accounts" under **Not approved**. Claude Code's opinion:
+  - It can't replace the parser. Schedule III sets only minimum lines, and companies add their own. The cash flow statement fixes only its section totals. Banks, NBFCs and insurers need separate formats. Each reported line still has to be read and then mapped, and mapping errors are harder to see.
+  - It's valuable as a layer on top: rows stay the same across years and companies (the Summary and ratios become reliable), and template totals must tie to the printed totals.
+  - Recommended hybrid: keep the "as reported" sheets and add a "Standardised" sheet of ~25–40 Schedule III lines per statement, with an "Other" line per section so totals always tie. Start with non-financial companies; this could be the base for the V2 Excel redesign and ratios tab.
+
+  To decide: approve or not, and how it relates to the V2 Excel redesign.
+
+  **Answered 2026-11-25 by Harsh (via chat):** the Summary sheet is the standardised sheet. It's filled from tags in item 7, Phase 2.6. No new sheet now; the Excel redesign stays V2.
 
 ## Done
 *(Claude Code writes here.)*
@@ -149,6 +197,10 @@ Build a review screen in the Streamlit app so Harsh can check extracted figures 
   - A Docker build has not been tested: Docker isn't installed on the laptop.
 
   DocFetcher is unchanged and kept as the archive. Build log: `docs/V1_BUILD_LOG.md`.
+
+- **2026-11-24/25: V1 beta hosted (asked by Harsh in session).** Web app on Vercel (static export, `NEXT_PUBLIC_API_BASE`), API on Railway (free plan: 1 GB RAM, volume at `/data`). Commit `3f73441`: CORS settings, `deploy/Dockerfile.api`, `railway.json`, DEPLOY.md split recipe.
+- **2026-11-25: memory released after each run (asked by Harsh in session).** RAM stayed at the biggest run's peak (~850 MB after RELIANCE FY2014–26). After each run the server now empties MuPDF's store and calls `malloc_trim`; `MALLOC_ARENA_MAX=2` in both Dockerfiles. Commit `918afde`.
+- **2026-11-25: outage fixed: full disk stopped the server.** The free 0.5 GB volume filled with cached PDFs (`CACHE_MAX_GB` was 4); on redeploy SQLite couldn't write and startup failed. The cache is now pruned at startup and before each run (commit `aec5708`), and Railway's `CACHE_MAX_GB` is 0.2. The volume fell from 481 MB to ~290 MB and `/api/config` answers. Railway's GitHub auto-deploy shows "Could not load branches"; deploys currently need Settings → Upstream Repo → Update.
 
 - **2026-11-04: item 3.5 done (session A, cloud, branch `cloud/a-parser`).** 37 new companies (list and reasons in TEST_LOG, Round 5); 100 in the test set and the baseline. First unseen run: 96.3% OK, 91.3% verified (RUN_LOG #33). Fixes #89–#91; final (RUN_LOG #34–#36): **100 companies 3,944 / 4,031 OK (97.8%), 5,603 / 6,085 verified (92.1%), matches the report 95.7%**; no regressions on the original 63. Stopped by the rule "no pattern affects 2+ companies"; the rest are one-offs (#92, open).
 
