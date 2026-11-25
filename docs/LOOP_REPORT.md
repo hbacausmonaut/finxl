@@ -4,6 +4,24 @@
 
 ---
 
+### Chunk C0.3: 2026-11-25: scoreboard
+Set(s): INFY only (tool test)            Commit: `be17541`
+Usage: 5h 34% → 37% · 7d 47% → 48%  (estimate was 10–15%)
+What changed: `dev/tests/scoreboard.py`. A **run** stage (finxl.run per company, consolidated, saves a snapshot plus NSE/Screener revenue) and a **score** stage (offline from snapshots). Scores as in PARSER_PLAN 0.3, with these definitions made concrete:
+- `headline_fill`: expected years = years with a report on Screener, plus the comparative year before the first report; years whose reports have no consolidated statements are left out.
+- `junk_rows`: an empty row counts as a heading only if it heads valued rows within the next 4 rows, isn't cut off mid-label (ends with a comma, hyphen, "and", "of", "or", or the next row starts lowercase), isn't a statement title and isn't a garbled label.
+- `split_rows` on GOLD: a gold line item is split when its gold-year value and its prior-year value (as printed by the prior year's own report) sit on different rows.
+- `gold`: `dev/gold.py` check; SYMPHONY (#96) is the known failure.
+
+Tool check on INFY: FY2025–26 all scores clean; GOLD path (FY2024–26) finds **1 split of 125 gold items**: "Profit before exceptional item and tax", whose FY2025 value sits on the "Profit before tax" row because the FY2025 report had no exceptional item. That's the pattern Harsh saw in the INFY workbook. Gold check: PASS.
+
+### Chunk C0.2: 2026-11-25: test sets
+Set(s): none            Commit: `25fab8b`
+Usage: 5h 31% → 34% · 7d 47% → 47%  (estimate was 5–8%)
+What changed: `dev/scripts/build_sets.py`, `dev/tests/sets/{n50,n100,holdout}.json`, TEST_LOG section "Item 7 test sets". NSE index lists downloaded 2026-11-25. N50 = 38 non-financial companies, N100 = 77, HOLDOUT = 20 (seed 20261125, frozen). REITs/InvITs are left out (EMBASSY was in the first draw, so the holdout was drawn once more before any output existed).
+
+**Usage reading:** solved without the status line. The desktop app's `get_usage` tool reports the 5-hour and weekly percentages. The status-line script stays for terminal sessions.
+
 ### Chunk C0.1: 2026-11-25: Phase 0 setup
 Set(s): none (setup only)            Commits: `4eb74f6` (plan docs), `4360a3b` (status line), `833fe6b` (year limits)
 Usage: 5h ? → ? · 7d ? → ? (not readable yet; see "Open questions")
@@ -19,4 +37,4 @@ Rejected attempts: none.
 Synonyms for review: none.
 
 Open questions for chat:
-- **Usage reading doesn't work in this session yet.** No `usage.json` was written. This session was opened on the parent folder (`Code Projects`), so the project's `.claude/settings.local.json` isn't loaded; the desktop app may also not run status lines. Fix to try: open the item 7 sessions on `FinXL\code`. Until then, Claude Code asks Harsh for the `/usage` numbers before each chunk (PARSER_PLAN fallback).
+- ~~Usage reading in this session~~ solved in C0.2 (`get_usage` tool).
