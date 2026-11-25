@@ -195,3 +195,14 @@ Moved to [ERROR_LOG.md](ERROR_LOG.md) (every error, its cause and its fix). Test
 Notes from the cloud download: IGL's FY2024 report is hosted on iglonline.net, which the cloud network blocks. CDSL has 3 report links that aren't PDFs. SIEMENS lists 6 reports (it changed year-end).
 
 **Round 5 results:** first run 1,413 / 1,467 statements OK (96.3%), 2,004 / 2,196 verified (91.3%), matches the report 95.7%. After fixes #89–#91: 1,429 / 1,467 OK, 2,027 / 2,196 verified. **All 100 companies:** 3,944 / 4,031 statements OK (97.8%), 5,603 / 6,085 verified (92.1%), matches the report 95.7% (cloud run: no Yahoo). Per-company figures: `tests/results/latest.json`.
+
+## Item 7 test sets (parser v1.1), chosen 2026-11-25
+Built by `dev/scripts/build_sets.py` from the NSE index lists on niftyindices.com (`ind_nifty50list.csv`, `ind_nifty100list.csv`, `ind_niftymidcap150list.csv`), **downloaded 2026-11-25**. Files: `dev/tests/sets/{n50,n100,holdout}.json`. All sets: FY2017–FY2026, consolidated, non-financial only.
+
+- **Non-financial** = NSE industry is not "Financial Services" (banks, NBFCs, insurers, AMCs, exchanges are out of item 7). REITs and InvITs are left out too: they're trusts, not Schedule III companies.
+- **N50:** the 38 non-financial Nifty 50 companies. Why: the most likely companies to be tried at a showcase. 5 aren't in REG: ADANIENT, ETERNAL, M&M, TATACONSUM, TMPV.
+- **N100:** the 77 non-financial Nifty 100 companies (Phase 4). 33 aren't in REG.
+- **REG:** the existing 100 companies (`dev/tests/companies.json`), scored over FY2017–26 for item 7.
+- **GOLD:** the existing gold set (`dev/tests/gold/`).
+- **HOLDOUT (frozen):** 20 non-financial Nifty Midcap 150 companies in none of N50, N100, REG or GOLD, drawn with seed 20261125 from 90 candidates: AIAENG, ANTHEM, APARINDS, APLAPOLLO, ASHOKLEY, BIOCON, ENDURANCE, GMRAIRPORT, INDUSTOWER, IPCALAB, ITCHOTELS, LGEINDIA, MEESHO, NAUKRI, NTPCGREEN, PHOENIXLTD, SUPREMEIND, SUZLON, TATACOMM, UNITDSPR. Never look at its outputs while fixing; report scores only. The first draw included EMBASSY (a REIT), so the REIT/InvIT rule was added and the set was drawn once more before any output existed. Several members listed recently (e.g. ANTHEM, ITCHOTELS, LGEINDIA, MEESHO, NTPCGREEN), so they have fewer than 10 years; the scoreboard leaves out years a company didn't exist.
+- Ticker changes to watch: ETERNAL (formerly Zomato), TMPV/TMCV (Tata Motors after its demerger). Screener may list older reports under these symbols or not at all; C0.4 will show which.

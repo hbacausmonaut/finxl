@@ -1,0 +1,115 @@
+{
+ "name": "HOLDOUT",
+ "about": "20 non-financial Nifty Midcap 150 companies outside N50, N100, REG and GOLD, drawn from 90 candidates with seed 20261125. FROZEN: never look at its outputs while fixing; report scores only. Source: niftyindices.com IndexConstituent CSV, downloaded 2026-11-25.",
+ "as_of": "2026-11-25",
+ "years": [
+  2017,
+  2026
+ ],
+ "scope": "consolidated",
+ "seed": 20261125,
+ "pool_size": 90,
+ "frozen": true,
+ "companies": [
+  {
+   "ticker": "AIAENG",
+   "name": "AIA Engineering Ltd.",
+   "industry": "Capital Goods"
+  },
+  {
+   "ticker": "ANTHEM",
+   "name": "Anthem Biosciences Ltd.",
+   "industry": "Healthcare"
+  },
+  {
+   "ticker": "APARINDS",
+   "name": "Apar Industries Ltd.",
+   "industry": "Capital Goods"
+  },
+  {
+   "ticker": "APLAPOLLO",
+   "name": "APL Apollo Tubes Ltd.",
+   "industry": "Capital Goods"
+  },
+  {
+   "ticker": "ASHOKLEY",
+   "name": "Ashok Leyland Ltd.",
+   "industry": "Capital Goods"
+  },
+  {
+   "ticker": "BIOCON",
+   "name": "Biocon Ltd.",
+   "industry": "Healthcare"
+  },
+  {
+   "ticker": "ENDURANCE",
+   "name": "Endurance Technologies Ltd.",
+   "industry": "Automobile and Auto Components"
+  },
+  {
+   "ticker": "GMRAIRPORT",
+   "name": "GMR Airports Ltd.",
+   "industry": "Services"
+  },
+  {
+   "ticker": "INDUSTOWER",
+   "name": "Indus Towers Ltd.",
+   "industry": "Telecommunication"
+  },
+  {
+   "ticker": "IPCALAB",
+   "name": "Ipca Laboratories Ltd.",
+   "industry": "Healthcare"
+  },
+  {
+   "ticker": "ITCHOTELS",
+   "name": "ITC Hotels Ltd.",
+   "industry": "Consumer Services"
+  },
+  {
+   "ticker": "LGEINDIA",
+   "name": "LG Electronics India Ltd.",
+   "industry": "Consumer Durables"
+  },
+  {
+   "ticker": "MEESHO",
+   "name": "Meesho Ltd.",
+   "industry": "Consumer Services"
+  },
+  {
+   "ticker": "NAUKRI",
+   "name": "Info Edge (India) Ltd.",
+   "industry": "Consumer Services"
+  },
+  {
+   "ticker": "NTPCGREEN",
+   "name": "NTPC Green Energy Ltd.",
+   "industry": "Power"
+  },
+  {
+   "ticker": "PHOENIXLTD",
+   "name": "Phoenix Mills Ltd.",
+   "industry": "Realty"
+  },
+  {
+   "ticker": "SUPREMEIND",
+   "name": "Supreme Industries Ltd.",
+   "industry": "Capital Goods"
+  },
+  {
+   "ticker": "SUZLON",
+   "name": "Suzlon Energy Ltd.",
+   "industry": "Capital Goods"
+  },
+  {
+   "ticker": "TATACOMM",
+   "name": "Tata Communications Ltd.",
+   "industry": "Telecommunication"
+  },
+  {
+   "ticker": "UNITDSPR",
+   "name": "United Spirits Ltd.",
+   "industry": "Fast Moving Consumer Goods"
+  }
+ ]
+}

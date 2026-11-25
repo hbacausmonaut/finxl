@@ -1,0 +1,202 @@
+{
+ "name": "N50",
+ "about": "Nifty 50 non-financial companies (38 of 50). Source: niftyindices.com IndexConstituent CSV, downloaded 2026-11-25.",
+ "as_of": "2026-11-25",
+ "years": [
+  2017,
+  2026
+ ],
+ "scope": "consolidated",
+ "companies": [
+  {
+   "ticker": "ADANIENT",
+   "name": "Adani Enterprises Ltd.",
+   "industry": "Metals & Mining"
+  },
+  {
+   "ticker": "ADANIPORTS",
+   "name": "Adani Ports and Special Economic Zone Ltd.",
+   "industry": "Services"
+  },
+  {
+   "ticker": "APOLLOHOSP",
+   "name": "Apollo Hospitals Enterprise Ltd.",
+   "industry": "Healthcare"
+  },
+  {
+   "ticker": "ASIANPAINT",
+   "name": "Asian Paints Ltd.",
+   "industry": "Consumer Durables"
+  },
+  {
+   "ticker": "BAJAJ-AUTO",
+   "name": "Bajaj Auto Ltd.",
+   "industry": "Automobile and Auto Components"
+  },
+  {
+   "ticker": "BEL",
+   "name": "Bharat Electronics Ltd.",
+   "industry": "Capital Goods"
+  },
+  {
+   "ticker": "BHARTIARTL",
+   "name": "Bharti Airtel Ltd.",
+   "industry": "Telecommunication"
+  },
+  {
+   "ticker": "CIPLA",
+   "name": "Cipla Ltd.",
+   "industry": "Healthcare"
+  },
+  {
+   "ticker": "COALINDIA",
+   "name": "Coal India Ltd.",
+   "industry": "Oil Gas & Consumable Fuels"
+  },
+  {
+   "ticker": "DRREDDY",
+   "name": "Dr. Reddy's Laboratories Ltd.",
+   "industry": "Healthcare"
+  },
+  {
+   "ticker": "EICHERMOT",
+   "name": "Eicher Motors Ltd.",
+   "industry": "Automobile and Auto Components"
+  },
+  {
+   "ticker": "ETERNAL",
+   "name": "Eternal Ltd.",
+   "industry": "Consumer Services"
+  },
+  {
+   "ticker": "GRASIM",
+   "name": "Grasim Industries Ltd.",
+   "industry": "Construction Materials"
+  },
+  {
+   "ticker": "HCLTECH",
+   "name": "HCL Technologies Ltd.",
+   "industry": "Information Technology"
+  },
+  {
+   "ticker": "HINDALCO",
+   "name": "Hindalco Industries Ltd.",
+   "industry": "Metals & Mining"
+  },
+  {
+   "ticker": "HINDUNILVR",
+   "name": "Hindustan Unilever Ltd.",
+   "industry": "Fast Moving Consumer Goods"
+  },
+  {
+   "ticker": "ITC",
+   "name": "ITC Ltd.",
+   "industry": "Fast Moving Consumer Goods"
+  },
+  {
+   "ticker": "INFY",
+   "name": "Infosys Ltd.",
+   "industry": "Information Technology"
+  },
+  {
+   "ticker": "INDIGO",
+   "name": "InterGlobe Aviation Ltd.",
+   "industry": "Services"
+  },
+  {
+   "ticker": "JSWSTEEL",
+   "name": "JSW Steel Ltd.",
+   "industry": "Metals & Mining"
+  },
+  {
+   "ticker": "LT",
+   "name": "Larsen & Toubro Ltd.",
+   "industry": "Construction"
+  },
+  {
+   "ticker": "M&M",
+   "name": "Mahindra & Mahindra Ltd.",
+   "industry": "Automobile and Auto Components"
+  },
+  {
+   "ticker": "MARUTI",
+   "name": "Maruti Suzuki India Ltd.",
+   "industry": "Automobile and Auto Components"
+  },
+  {
+   "ticker": "MAXHEALTH",
+   "name": "Max Healthcare Institute Ltd.",
+   "industry": "Healthcare"
+  },
+  {
+   "ticker": "NTPC",
+   "name": "NTPC Ltd.",
+   "industry": "Power"
+  },
+  {
+   "ticker": "NESTLEIND",
+   "name": "Nestle India Ltd.",
+   "industry": "Fast Moving Consumer Goods"
+  },
+  {
+   "ticker": "ONGC",
+   "name": "Oil & Natural Gas Corporation Ltd.",
+   "industry": "Oil Gas & Consumable Fuels"
+  },
+  {
+   "ticker": "POWERGRID",
+   "name": "Power Grid Corporation of India Ltd.",
+   "industry": "Power"
+  },
+  {
+   "ticker": "RELIANCE",
+   "name": "Reliance Industries Ltd.",
+   "industry": "Oil Gas & Consumable Fuels"
+  },
+  {
+   "ticker": "SUNPHARMA",
+   "name": "Sun Pharmaceutical Industries Ltd.",
+   "industry": "Healthcare"
+  },
+  {
+   "ticker": "TCS",
+   "name": "Tata Consultancy Services Ltd.",
+   "industry": "Information Technology"
+  },
+  {
+   "ticker": "TATACONSUM",
+   "name": "Tata Consumer Products Ltd.",
+   "industry": "Fast Moving Consumer Goods"
+  },
+  {
+   "ticker": "TMPV",
+   "name": "Tata Motors Passenger Vehicles Ltd.",
+   "industry": "Automobile and Auto Components"
+  },
+  {
+   "ticker": "TATASTEEL",
+   "name": "Tata Steel Ltd.",
+   "industry": "Metals & Mining"
+  },
+  {
+   "ticker": "TECHM",
+   "name": "Tech Mahindra Ltd.",
+   "industry": "Information Technology"
+  },
+  {
+   "ticker": "TITAN",
+   "name": "Titan Company Ltd.",
+   "industry": "Consumer Durables"
+  },
+  {
+   "ticker": "TRENT",
+   "name": "Trent Ltd.",
+   "industry": "Consumer Services"
+  },
+  {
+   "ticker": "ULTRACEMCO",
+   "name": "UltraTech Cement Ltd.",
+   "industry": "Construction Materials"
+  }
+ ]
+}
