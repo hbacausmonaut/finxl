@@ -22,7 +22,8 @@ dev/tests/results/run_*.json
 .env
 .env.*
 !.env.example
-.claude/
+.claude/*
+!.claude/statusline-usage.js
 
 # the bundled sample workbook
 !api/seed/**/*.xlsx
