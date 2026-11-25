@@ -27,3 +27,6 @@ dev/tests/results/run_*.json
 
 # the bundled sample workbook
 !api/seed/**/*.xlsx
+
+# scoreboard: dated copies stay local; *_latest.json is committed with LOOP_REPORT entries
+dev/tests/results/scoreboard/*_2*.json
