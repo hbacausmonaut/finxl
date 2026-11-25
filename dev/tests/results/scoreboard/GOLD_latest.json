@@ -1,0 +1,469 @@
+{
+ "set": "GOLD",
+ "at": "2026-11-25 15:49",
+ "scores": {
+  "companies": 5,
+  "errors": [],
+  "headline_fill": 90.8,
+  "scale_errors": 0,
+  "scale_checked": 15,
+  "split_rows": 0,
+  "junk_rows": 1,
+  "empty_rows_pct": 6.3,
+  "confirmed_pct": 96.7,
+  "green_pct": null,
+  "headline_fill_by_metric": {
+   "Revenue from operations": 100.0,
+   "Total income": 100.0,
+   "Total expenses": 80.0,
+   "Finance costs": 80.0,
+   "Depreciation & amortisation": 80.0,
+   "Profit before tax": 60.0,
+   "Net profit": 100.0,
+   "Basic EPS (₹)": 100.0,
+   "Total equity": 80.0,
+   "Total assets": 100.0,
+   "Cash from operations": 100.0,
+   "Cash from investing": 100.0,
+   "Cash from financing": 100.0
+  },
+  "gold_split_items": 4,
+  "gold_items_checked": 561,
+  "gold": {
+   "statements": 15,
+   "failures": 1,
+   "unexpected_failures": [],
+   "pass": true
+  }
+ },
+ "companies": {
+  "BAJFINANCE": {
+   "ticker": "BAJFINANCE",
+   "error": null,
+   "expected_years": [
+    2024,
+    2025,
+    2026
+   ],
+   "headline_cells": 39,
+   "headline_filled": 39,
+   "headline_missing": {},
+   "scale_errors": [],
+   "scale_checked": 3,
+   "split_rows": [],
+   "junk_rows": [],
+   "rows": 147,
+   "sparse_rows": [
+    {
+     "statement": "pl",
+     "label": "Exceptional items",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Cash inflow from servicing and interest spread on assigned loans",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Proceeds from sale of equity investments designated under FVOCI",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Investment in associates",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Issue of equity share capital of subsidiary (including securities premium)",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Issue of share warrants",
+     "years": 1,
+     "of": 3
+    }
+   ],
+   "cells": 808,
+   "confirmed": 771,
+   "gold_splits": [
+    {
+     "statement": "pl",
+     "label": "Profit before exceptional items and tax",
+     "rows": [
+      19,
+      21
+     ]
+    }
+   ],
+   "gold_items": 134
+  },
+  "INFY": {
+   "ticker": "INFY",
+   "error": null,
+   "expected_years": [
+    2024,
+    2025,
+    2026
+   ],
+   "headline_cells": 39,
+   "headline_filled": 39,
+   "headline_missing": {},
+   "scale_errors": [],
+   "scale_checked": 3,
+   "split_rows": [],
+   "junk_rows": [],
+   "rows": 135,
+   "sparse_rows": [
+    {
+     "statement": "pl",
+     "label": "Impact of Labour Codes",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Escrow and other deposits pertaining to buyback",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Redemption of escrow and other deposits pertaining to buyback",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Government securities",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Target maturity funds",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Equity and preference securities",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Loan repayment of in-tech Holding GmbH",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Payment towards buyback of shares pertaining to non-controlling interest of subsidiary",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Buyback of equity shares including transaction costs",
+     "years": 1,
+     "of": 3
+    }
+   ],
+   "cells": 761,
+   "confirmed": 731,
+   "gold_splits": [
+    {
+     "statement": "pl",
+     "label": "Profit before exceptional item and tax",
+     "rows": [
+      14,
+      17
+     ]
+    }
+   ],
+   "gold_items": 125
+  },
+  "MARUTI": {
+   "ticker": "MARUTI",
+   "error": null,
+   "expected_years": [
+    2024,
+    2025,
+    2026
+   ],
+   "headline_cells": 39,
+   "headline_filled": 39,
+   "headline_missing": {},
+   "scale_errors": [],
+   "scale_checked": 3,
+   "split_rows": [],
+   "junk_rows": [],
+   "rows": 142,
+   "sparse_rows": [
+    {
+     "statement": "pl",
+     "label": "Diluted",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "bs",
+     "label": "Borrowings",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "(Increase)/decrease in loans (non-current)",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Increase / (decrease) in other non-current financial liabilities",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Payments for purchase of quoted investments",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Deposits (less than 3 months original maturity period)",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Deposits",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Unclaimed dividend accounts",
+     "years": 1,
+     "of": 3
+    }
+   ],
+   "cells": 790,
+   "confirmed": 778,
+   "gold_splits": [],
+   "gold_items": 130
+  },
+  "SBIN": {
+   "ticker": "SBIN",
+   "error": null,
+   "expected_years": [
+    2024,
+    2025,
+    2026
+   ],
+   "headline_cells": 39,
+   "headline_filled": 24,
+   "headline_missing": {
+    "Total expenses": [
+     2024,
+     2025,
+     2026
+    ],
+    "Finance costs": [
+     2024,
+     2025,
+     2026
+    ],
+    "Depreciation & amortisation": [
+     2024,
+     2025,
+     2026
+    ],
+    "Profit before tax": [
+     2024,
+     2025,
+     2026
+    ],
+    "Total equity": [
+     2024,
+     2025,
+     2026
+    ]
+   },
+   "scale_errors": [],
+   "scale_checked": 3,
+   "split_rows": [],
+   "junk_rows": [],
+   "rows": 81,
+   "sparse_rows": [
+    {
+     "statement": "pl",
+     "label": "Transfer to / (from) Investment Fluctuation Reserve",
+     "years": 1,
+     "of": 3
+    }
+   ],
+   "cells": 473,
+   "confirmed": 449,
+   "gold_splits": [],
+   "gold_items": 79
+  },
+  "SYMPHONY": {
+   "ticker": "SYMPHONY",
+   "error": null,
+   "expected_years": [
+    2024,
+    2025,
+    2026
+   ],
+   "headline_cells": 39,
+   "headline_filled": 36,
+   "headline_missing": {
+    "Profit before tax": [
+     2024,
+     2025,
+     2026
+    ]
+   },
+   "scale_errors": [],
+   "scale_checked": 3,
+   "split_rows": [],
+   "junk_rows": [
+    {
+     "statement": "bs",
+     "label": "Trade payables",
+     "why": "empty"
+    }
+   ],
+   "rows": 129,
+   "sparse_rows": [
+    {
+     "statement": "pl",
+     "label": "(2) (Excess)/Short provision of tax relating to previous years",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "pl",
+     "label": "(3) Net current tax",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "pl",
+     "label": "(3) Write-downs of deferred tax assets",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "pl",
+     "label": "Owners of the Company",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "pl",
+     "label": "Subtotal",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "pl",
+     "label": "Owners of the Company",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "pl",
+     "label": "Subtotal",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "bs",
+     "label": "Intangible assets under development (g) Financial Assets",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "bs",
+     "label": "Assets classified as held for sale",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "bs",
+     "label": "Borrowings",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Net gain on disposal of financial instruments designated at",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Adjustment on Foreign Currency Translation",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Impairment of Goodwill",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Proceeds on sale of financial instruments",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Proceeds on sale of non-current investments",
+     "years": 1,
+     "of": 3
+    },
+    {
+     "statement": "cf",
+     "label": "Balances with Schedule Bank in Deposit Account",
+     "years": 1,
+     "of": 3
+    }
+   ],
+   "cells": 701,
+   "confirmed": 689,
+   "gold_splits": [
+    {
+     "statement": "bs",
+     "label": "Borrowings",
+     "rows": [
+      39,
+      40
+     ]
+    },
+    {
+     "statement": "cf",
+     "label": "Net gain on disposal of financial instruments designated at FVTPL",
+     "rows": [
+      7,
+      9
+     ]
+    }
+   ],
+   "gold_items": 93
+  }
+ }
+}

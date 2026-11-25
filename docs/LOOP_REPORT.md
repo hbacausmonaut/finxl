@@ -4,9 +4,30 @@
 
 ---
 
-### Chunk C0.4: 2026-11-25: baseline (RUNNING)
-Started about 10:15 UTC in the background: GOLD → N50 → HOLDOUT → REG, `scoreboard.py <SET> --workers 3 --tag baseline`. Log: `dev/test_output/scoreboard/c04.log`. Engine code is frozen until it finishes (each set starts fresh worker processes, which would load edited parser files). PDF cache on C: (75 GB free at start; about 25 GB expected).
-While it runs, only (S) chunks: C2.1 and C2.2 below.
+### Chunk C0.4: 2026-11-25: baseline (GOLD, N50, HOLDOUT done; REG RUNNING)
+Run in the background: GOLD → N50 → HOLDOUT → REG, `scoreboard.py <SET> --workers 2 --tag baseline`. Log: `dev/test_output/scoreboard/c04.log`. Engine code is frozen until REG finishes.
+First attempt: Screener throttled the burst of lookups (22 of 38 N50 companies failed instantly with "Could not find"), and printing ₹ crashed scoring on Windows. Fixed in `7cbf739` (scoreboard only: wait-and-retry on throttling, resume, UTF-8 output); N50 then completed with 0 errors.
+Usage: 5h 2% at the start of the new window · 7d 49%.
+
+| Set | Cos | Errors | headline_fill | scale_errors | split_rows | junk_rows | empty_rows_pct | confirmed_pct |
+|---|---|---|---|---|---|---|---|---|
+| GOLD | 5 | 0 | 90.8 | 0 / 15 | 0 | 1 | 6.3 | 96.7 |
+| N50 | 38 | 0 | 92.9 | 1 / 325 | 161 | 338 | 31.6 | 95.7 |
+| HOLDOUT | 20 | 1 (LGEINDIA: listed 2025, no statements extracted) | 92.9 | 13 / 155 | 78 | 150 | 34.5 | 94.5 |
+| REG | 100 | running | | | | | | |
+
+GOLD: gold split items 4 of 561; gold check PASS (SYMPHONY #96 the known failure). GOLD includes 2 financials (BAJFINANCE, SBIN), which lower its fill.
+
+**N50 headline fill by metric** (weakest first): Total equity 77.2, Profit before tax 77.5, Basic EPS 86.8, Finance costs 87.4, Total expenses 91.2; the rest 95–99.7.
+**N50 worst companies** (where Phase 1 should look first):
+- split_rows: GRASIM 39, ONGC 29, APOLLOHOSP 17, HINDALCO 16, LT 16, BHARTIARTL 7
+- junk_rows: MARUTI 59, EICHERMOT 40, HINDUNILVR 23, SUNPHARMA 23, HINDALCO 18, HCLTECH 15
+- empty_rows_pct: HINDUNILVR 48.9, GRASIM 47.6, APOLLOHOSP 42.9, TMPV 42.7, COALINDIA 40.7, ADANIENT 40.3
+- headline_fill: NESTLEIND 69.2, BEL 70.0, BHARTIARTL 76.2, POWERGRID 79.5
+- scale_errors: TRENT 1 (the only one)
+
+HOLDOUT has scores only; its outputs are not looked at (frozen). Its scale_errors (13 of 155) are much higher than N50's, which is worth noting: N50 may flatter the parser.
+Note on empty_rows_pct (~32%): it counts rows with values in fewer than half of the covered years, which includes lines that only exist in a few years. Some of it is real (rows split by wording changes), some is not a defect; Phase 1 should split this score before targeting it.
 
 ### Chunk C2.2 (S): 2026-11-25: synonym mining script
 Commit: `af96f39`            Usage: 5h 40% → 41% (estimate 10–15%)
