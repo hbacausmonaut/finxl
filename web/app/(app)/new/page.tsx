@@ -41,7 +41,7 @@ function Form({ initial }: { initial: string }) {
   const [lookupError, setLookupError] = React.useState<string | null>(null)
   const [starting, setStarting] = React.useState(false)
   const [aiAvailable, setAiAvailable] = React.useState(false)
-  const [maxYears, setMaxYears] = React.useState(12)
+  const [maxYears, setMaxYears] = React.useState(10)
   React.useEffect(() => {
     void loadCompanies()
     getConfig()

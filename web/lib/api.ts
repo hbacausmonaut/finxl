@@ -59,7 +59,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 export interface ServerConfig {
   version: string
   ai: { available: boolean; model: string }
-  limits: { maxYears: number; runsPerDay: number | null }
+  limits: { maxYears: number; minFy?: number; runsPerDay: number | null }
 }
 let configPromise: Promise<ServerConfig> | null = null
 export const getConfig = () => (configPromise ??= call<ServerConfig>("/api/config").catch((e) => {

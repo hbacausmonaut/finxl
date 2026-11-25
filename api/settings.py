@@ -49,7 +49,9 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
 
 # Limits for a public beta.
-MAX_YEARS = int(os.environ.get("MAX_YEARS", "12"))
+MAX_YEARS = int(os.environ.get("MAX_YEARS", "10"))
+# The earliest fiscal year offered: the parser is built and tested on Ind AS years (FY2017 on).
+MIN_FY = int(os.environ.get("MIN_FY", "2017"))
 MAX_CONCURRENT_RUNS = int(os.environ.get("MAX_CONCURRENT_RUNS", "1"))
 RUNS_PER_IP_PER_DAY = int(os.environ.get("RUNS_PER_IP_PER_DAY", "0"))  # 0 = unlimited
 # An identical finished run younger than this is reused instead of re-extracted.

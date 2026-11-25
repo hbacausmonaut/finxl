@@ -99,7 +99,8 @@ def config():
     return {
         "version": settings.VERSION,
         "ai": {"available": settings.AI_ENABLED and bool(settings.GEMINI_API_KEY), "model": settings.GEMINI_MODEL},
-        "limits": {"maxYears": settings.MAX_YEARS, "runsPerDay": settings.RUNS_PER_IP_PER_DAY or None},
+        "limits": {"maxYears": settings.MAX_YEARS, "minFy": settings.MIN_FY,
+                   "runsPerDay": settings.RUNS_PER_IP_PER_DAY or None},
     }
 
 
@@ -120,7 +121,8 @@ async def company_reports(ticker: str):
     except Exception as e:
         raise HTTPException(404, str(e) or f"Could not find {t} on screener.in.")
     data = {"symbol": t, "name": company, "url": url,
-            "reports": [{"fy": r["year"], "url": r["url"], "label": r["label"]} for r in reports]}
+            "reports": [{"fy": r["year"], "url": r["url"], "label": r["label"]} for r in reports
+                        if r["year"] >= settings.MIN_FY]}  # only the years FinXL offers
     with _reports_lock:
         _reports_cache[t] = (time.time(), data)
     return data
@@ -145,6 +147,8 @@ def start_run(body: RunRequest, request: Request, x_visitor: str = Header(defaul
         raise HTTPException(400, "Figures must be restated or as-reported.")
     if not (2005 <= body.from_ <= body.to <= THIS_YEAR + 1):
         raise HTTPException(400, "Choose a valid range of fiscal years.")
+    if body.from_ < settings.MIN_FY:
+        raise HTTPException(400, f"FinXL reads FY{settings.MIN_FY} onwards. Choose a later start year.")
     if body.to - body.from_ + 1 > settings.MAX_YEARS:
         raise HTTPException(400, f"Up to {settings.MAX_YEARS} years per run.")
     ai = body.ai if body.ai in ("off", "fallback", "always") and settings.AI_ENABLED else "off"

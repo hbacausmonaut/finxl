@@ -31,7 +31,8 @@ cd web && npm run dev                                            # app on :3000,
 | `AI_ENABLED` | `false` | Turns the Gemini fallback on. It also needs `GEMINI_API_KEY`. The key stays on the server. |
 | `GEMINI_API_KEY` | – | Google AI Studio key. Set it as a platform secret, never in the image. |
 | `GEMINI_MODEL` | `gemini-flash-latest` | The model to try first. |
-| `MAX_YEARS` | `12` | The most years one run may read. |
+| `MAX_YEARS` | `10` | The most years one run may read. |
+| `MIN_FY` | `2017` | The earliest fiscal year offered (Ind AS years). Older reports are hidden and refused. |
 | `MAX_CONCURRENT_RUNS` | `1` | How many runs read at once. Keep it at 1 below about 2 GB of RAM. |
 | `RUNS_PER_IP_PER_DAY` | `0` (unlimited) | A per-visitor rate limit. Set this for the public beta. |
 | `REUSE_DAYS` | `7` | An identical finished request is served again instead of being re-read. |
