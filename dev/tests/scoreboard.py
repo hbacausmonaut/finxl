@@ -107,11 +107,22 @@ def external_revenue(ticker):
     return out
 
 
+THROTTLE_WAITS = (60, 180, 420)  # Screener refuses bursts of lookups for a while ("Could not find ...")
+
+
 def run_one(set_name, ticker, years, refresh_external=False):
     import finxl
     lines, t0 = [], time.time()
     snap = {"ticker": ticker, "set": set_name, "years_range": list(years), "run_at": time.strftime("%Y-%m-%d %H:%M")}
     try:
+        for wait in THROTTLE_WAITS + (None,):
+            try:
+                finxl.list_reports(ticker)
+                break
+            except RuntimeError as e:
+                if wait is None or "Could not find" not in str(e):
+                    raise
+                time.sleep(wait)
         _, merged, sources, ys, _ = finxl.run(ticker, years[0], years[1], scope=SCOPE,
                                              out_dir=os.path.join(SNAP_ROOT, set_name, "xlsx", ticker), log=lines.append)
         snap["years"] = ys
@@ -127,7 +138,7 @@ def run_one(set_name, ticker, years, refresh_external=False):
     snap["report_years"] = [int(y) for y in m.group(1).split(",")] if m else []
     snap["log_tail"] = lines[-30:]
     ext_file = snap_path(set_name, ticker).replace(".json", ".ext.json")
-    if refresh_external or not os.path.exists(ext_file):
+    if refresh_external or not os.path.exists(ext_file) or not _ext_ok(ext_file):
         ext = external_revenue(ticker)
         with open(ext_file, "w", encoding="utf-8") as f:
             json.dump(ext, f, indent=1)
@@ -135,6 +146,22 @@ def run_one(set_name, ticker, years, refresh_external=False):
     with open(snap_path(set_name, ticker), "w", encoding="utf-8") as f:
         json.dump(snap, f, indent=1, ensure_ascii=False)
     return ticker, snap.get("error"), snap["seconds"]
+
+
+def _ext_ok(path):
+    with open(path, encoding="utf-8") as f:
+        ext = json.load(f)
+    return bool(ext.get("nse") or ext.get("screener"))
+
+
+def done_ok(set_name, ticker, years):
+    """A snapshot from an earlier, successful run of the same years (so a run can resume)."""
+    p = snap_path(set_name, ticker)
+    if not os.path.exists(p):
+        return False
+    with open(p, encoding="utf-8") as f:
+        s = json.load(f)
+    return not s.get("error") and s.get("years_range") == list(years)
 
 
 # ── Score stage ──────────────────────────────────────────────────────────────
@@ -347,6 +374,8 @@ def print_scores(set_name, agg):
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):  # the log is a file on Windows (cp1252): print ₹ safely
+        stream.reconfigure(encoding="utf-8", errors="replace")
     args = sys.argv[1:]
     if not args or args[0].startswith("--"):
         sys.exit(__doc__)
@@ -363,9 +392,11 @@ def main():
 
     if "--score-only" not in args:
         workers = int(opt("--workers", 3))
-        print(f"Running {len(companies)} companies of {set_name} with {workers} workers ...", flush=True)
+        todo = companies if "--rerun" in args else [c for c in companies if not done_ok(set_name, c["ticker"], c["years"])]
+        print(f"Running {len(todo)} of {len(companies)} companies of {set_name} with {workers} workers "
+              f"({len(companies) - len(todo)} already done; --rerun redoes them) ...", flush=True)
         with ProcessPoolExecutor(max_workers=workers) as ex:
-            futs = [ex.submit(run_one, set_name, c["ticker"], c["years"], "--refresh-external" in args) for c in companies]
+            futs = [ex.submit(run_one, set_name, c["ticker"], c["years"], "--refresh-external" in args) for c in todo]
             for f in as_completed(futs):
                 t, err, secs = f.result()
                 print(f"  {t:12} {'ERROR ' + err if err else 'ok'}  ({secs}s)", flush=True)
