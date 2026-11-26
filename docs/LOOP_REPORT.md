@@ -4,8 +4,8 @@
 
 ---
 
-### Chunk C0.4: 2026-11-25: baseline (GOLD, N50, HOLDOUT done; REG RUNNING)
-Run in the background: GOLD → N50 → HOLDOUT → REG, `scoreboard.py <SET> --workers 2 --tag baseline`. Log: `dev/test_output/scoreboard/c04.log`. Engine code is frozen until REG finishes.
+### Chunk C0.4: 2026-11-25/26: baseline (all sets done) ⏸
+Run in the background: GOLD → N50 → HOLDOUT → REG, `scoreboard.py <SET> --workers 2 --tag baseline`. Log: `dev/test_output/scoreboard/c04.log`. REG finished 2026-11-26 12:23 (slowed by the laptop sleeping overnight).
 First attempt: Screener throttled the burst of lookups (22 of 38 N50 companies failed instantly with "Could not find"), and printing ₹ crashed scoring on Windows. Fixed in `7cbf739` (scoreboard only: wait-and-retry on throttling, resume, UTF-8 output); N50 then completed with 0 errors.
 Usage: 5h 2% at the start of the new window · 7d 49%.
 
@@ -14,7 +14,9 @@ Usage: 5h 2% at the start of the new window · 7d 49%.
 | GOLD | 5 | 0 | 90.8 | 0 / 15 | 0 | 1 | 6.3 | 96.7 |
 | N50 | 38 | 0 | 92.9 | 1 / 325 | 161 | 338 | 31.6 | 95.7 |
 | HOLDOUT | 20 | 1 (LGEINDIA: listed 2025, no statements extracted) | 92.9 | 13 / 155 | 78 | 150 | 34.5 | 94.5 |
-| REG | 100 | running | | | | | | |
+| REG | 100 | 4 (see below) | 86.7 | 19 / 836 | 504 | 993 | 31.5 | 95.0 |
+
+REG errors: BANKBARODA (Screener lookup failed) and SBILIFE (insurer, nothing extracted) are financials, out of scope. PAGEIND and RELAXO: "no financial statements could be extracted" in a consolidated run, most likely because they publish standalone statements only; to confirm in Phase 1. REG weakest metrics: Total equity 70.3, PBT 71.8, Total expenses 79.4, Finance costs 80.7, D&A 85.9 (REG includes financials, which lower the fill).
 
 GOLD: gold split items 4 of 561; gold check PASS (SYMPHONY #96 the known failure). GOLD includes 2 financials (BAJFINANCE, SBIN), which lower its fill.
 
