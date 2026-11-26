@@ -4,6 +4,11 @@
 
 ---
 
+### Chunk C2.2 (S): 2026-11-26: first mining run (N50)
+Output: `engine/synonyms_pending.json` (not used by the engine). 38 companies: **2,562 pairs**, 103 seed candidates (evidence ≥ 3 across ≥ 2 companies; CF 64, P&L 26, BS 13), 560 with a proposed tag; dropped 166 conflicts and 8 opposites.
+Top pairs: "Net increase in cash…" = "Net increase/(decrease) in cash…" (18, 11 companies, `cf.net_change`); "Profit/(loss) for the year" = "Profit for the year" (9, 7, `pl.pat`); "Depreciation and amortisation expense(s)" (9, 5, `pl.dna`); "Employee benefits expense(s)" (8, 6, `pl.employee`).
+Issues seen, for the review: (1) some pairs are Phase 1 garbage ("Inventories" = "Inventories (b) Financial assets", a wrapped/merged label), so mining should be rerun after Phase 1; (2) CF working-capital lines pair "(Increase)/decrease" with "Increase/(decrease)" wordings, which are the same item but must keep their printed sign; (3) the list is too long to review by hand: I propose chat reviews only the 103 seed candidates first. Nothing goes to `engine/synonyms.json` until chat approves (2.4). REG and N100 mining waits until after Phase 1.
+
 ### Chunk C0.4: 2026-11-25/26: baseline (all sets done) ⏸
 Run in the background: GOLD → N50 → HOLDOUT → REG, `scoreboard.py <SET> --workers 2 --tag baseline`. Log: `dev/test_output/scoreboard/c04.log`. REG finished 2026-11-26 12:23 (slowed by the laptop sleeping overnight).
 First attempt: Screener throttled the burst of lookups (22 of 38 N50 companies failed instantly with "Could not find"), and printing ₹ crashed scoring on Windows. Fixed in `7cbf739` (scoreboard only: wait-and-retry on throttling, resume, UTF-8 output); N50 then completed with 0 errors.
