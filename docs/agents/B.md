@@ -19,7 +19,7 @@
   - `rupee(label)`, called by `ar_extract.rupee_glyphs`, works from context with restricted letters: "(in X)" for `` ` H J D K C I R L`` or an odd glyph (never M or B, which are scales); on EPS / face-value lines, one of `` ` H J D K C I R L`` + `G F E B` (the four seen as ₹ in exactly this context: GRASIM, BHARTIARTL, KAJARIACER; never A) or a lone odd glyph after "value" / "value:" / "of" / "@" and before an amount plus "each"/"per"/")" ("Face Value G 2 each", "of R 2 each", "Face value H 2 Per Share", "of ൘ 2 each"); a bare "(X)" on an EPS line for `` ` H J D K C I R L`` or an odd glyph; the old any-context rule for `` ` H J D K C I``. Serials such as "(B)" and "(I)" outside EPS lines are left alone.
   - `SHIFT_LIGATURES` lives here; `ar_extract.SHIFT_LIGATURES` is the same dict.
 - `engine/ar_extract.py`: only `SHIFT_LIGATURES`, `norm_text`, `rupee_glyphs` (their bodies now call `glyphs`), plus `import glyphs` next to `SHIFT_LIGATURES`.
-- New `dev/tests/test_glyphs.py`: 47 cases (HCLTECH ႇ, CJK fi, modifier letter, U+FB0x, Á, wrong ASCII ligature, é/₹/quotes survive, superscripts, NFKC, rupee by context, serials untouched).
+- New `dev/tests/test_glyphs.py`: 46 cases (HCLTECH ႇ, CJK fi, modifier letter, U+FB0x, Á, wrong ASCII ligature, é/₹/quotes survive, superscripts, NFKC, rupee by context, serials untouched).
 
 ## LEAD review (2026-11-27), fixed in `5f454c6`
 1. NFKC broke vulgar fractions ("7½%" → "71⁄2%"): fractions are now left out of NFKC, like spacing accents. Tests: "7½% Cumulative Preference Shares", "1½ 2,345".
@@ -62,7 +62,7 @@
 
   No company is worse on any score. junk_rows went down in KPITTECH, GRASIM, BHARTIARTL and KAJARIACER. HCLTECH is unchanged (its tests pass).
 - Note for the LEAD: against the *C0.4 baseline* snapshots, these 18 companies show MOTHERSON scale_errors 2 → 4 and confirmed_pct 95.0 → 92.6. Those come from the branch base (the C1.3 scale-guard WIP `e40aedf`), not from this branch: the base run shows the same numbers.
-- `pytest dev/tests`: 48 passed (`test_glyphs.py` 47 cases).
+- `pytest dev/tests`: 48 passed (`test_glyphs.py` 46 cases).
 
 ## Requests for the LEAD (files I don't own)
 1. **Agent C's `parse_page`** (`ar_extract.py:1020`, `if LEGACY_GLYPHS.search(w[4]): continue`): it drops a word with a Latin-1/Extended character before `norm_text` runs, so ligature words in those code points are lost from the label. Example: MARICO "Other ƪnancial assets" becomes "Other assets". 165 tokens: MARICO 65, SIEMENS 62, AUBANK 25, KPITTECH 6, CROMPTON 4. Proposed one-line change: test the repaired text, `if LEGACY_GLYPHS.search(glyphs.repair(w[4])): continue` (or `norm_text(w[4])`). The word itself is repaired later by `clean_label` → `norm_text`. Not tested here, since it's outside my files.
