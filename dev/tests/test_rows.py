@@ -180,3 +180,23 @@ def test_reconciliation_continued_on_next_page_without_heading():
             row("Working capital loan from banks", [770.0, 44877.0]),
             row("Total", [9583.0, 1120293.9])]
     assert labels(ax.trim_cash_flow_tail(rows)) == ["Cash and Cash Equivalents as at the end of year"]
+
+
+def test_statement_name_line_ends_the_label_above():
+    rows = ax.merge_wrapped([row("Cash flow from operating activities"),
+                             row("Net Profit Before Tax as per", [10.0, 9.0], y=12),
+                             row("Statement of Profit and Loss", y=24),
+                             row("Adjusted for", y=36)])
+    assert labels(rows) == ["Cash flow from operating activities",
+                            "Net Profit Before Tax as per Statement of Profit and Loss", "Adjusted for"]
+
+
+def test_page_title_is_not_joined():
+    rows = ax.merge_wrapped([row("Overview Review Statements"), row("STATEMENT OF PROFIT AND LOSS", y=12),
+                             row("Revenue from operations", [1.0, 2.0], y=24)])
+    assert labels(rows)[:2] == ["Overview Review Statements", "STATEMENT OF PROFIT AND LOSS"]
+
+
+def test_policy_line():
+    assert ax.POLICY_RE.match("Summary of significant accounting policies (Note 1)")
+    assert ax.POLICY_RE.match("Material accounting policies")

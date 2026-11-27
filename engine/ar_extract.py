@@ -82,6 +82,7 @@ UNIT_RE = re.compile(r"(?:₹|rs\.?|inr|`|₹)\s*(?:in\s+)?(crores?|lakhs?|lacs?
                      # abbreviations, only right after a rupee sign: "(All amounts are in ` Mn)", "₹ in Cr."
                      r"|(?:^|(?<=[\s(]))(?:₹|rs\.?|inr|`)\s*(?:in\s+)?(mn|crs?\.?|lacs?)(?![a-z])", re.I)
 
+POLICY_RE = re.compile(r"\s*(summary\s+of\s+)?(significant|material)\s+accounting\s+policies\b", re.I)
 CARRIED_RE = re.compile(r"\s*(carried|brought)\s+(forward|over)\b", re.I)
 NUM_RE = re.compile(r"^\(?-?[\d,]*\d(\.\d+)?\)?\*{0,2}$")
 NIL_TOKENS = {"-", "–", "—", "--", "nil", "Nil"}
@@ -1015,6 +1016,9 @@ def parse_page(doc, vp, force_cols=None):
         text = " ".join(w[4] for w in ln)
         if FOOTER_RE.search(text) or SOCE_RE.search(text):
             break  # signature block, or the next statement starting lower on the page
+        if POLICY_RE.match(text) and not any(NUM_RE.match(w[4]) and ("," in w[4] or "." in w[4]) for w in ln) \
+                and sum(r["has_val"] for r in rows) >= 8:
+            break  # "Summary of significant accounting policies (Note 1)" after the last line: notes follow
         if CARRIED_RE.match(text):
             continue  # page-break line repeating the running total: "Carried forward - Other comprehensive income"
         nums = [w[4] for w in ln if NUM_RE.match(w[4])]
@@ -1229,6 +1233,8 @@ def resolve_columns(part, prev=None):
     return part
 
 
+STATEMENT_NAME_RE = re.compile(r"(the\s+)?((consolidated|standalone)\s+)?statement\s+of\s+profit\s+(and|&)\s+loss"
+                               r"(\s+account)?", re.I)
 WRAP_TAIL_RE = re.compile(r"\b(and|of|for|on|in|to|through|than|or|by|from|with|the|&)$|[,/–-]$", re.I)
 WRAP_HEAD_RE = re.compile(r"(and|or|of|to|in|for|from|with|than|through)\b|\((refer|see|net|including|excluding|of|on|in|for)\b")
 
@@ -1251,6 +1257,13 @@ def merge_wrapped(rows):
                 p.pop("_val_y")
                 continue
             p.pop("_val_y", None)
+            # a statement's name on a line of its own, mid-statement, ends the label above it:
+            # "Net Profit Before Tax as per" / "Statement of Profit and Loss", "... reclassified
+            # subsequently to the consolidated" / "statement of profit and loss"
+            if not r["has_val"] and p["label"] and STATEMENT_NAME_RE.fullmatch(r["label"].strip(" .:")) \
+                    and any(o["has_val"] for o in out):  # mid-statement only, not the page title
+                p["label"] += " " + r["label"]
+                continue
             # a heading wrapped over two lines without amounts: "Items that will be reclassified
             # subsequently to" / "profit or loss", "Other comprehensive income" / "(including share of ...)"
             if not p["has_val"] and not r["has_val"] and p["label"] and r["label"] \
