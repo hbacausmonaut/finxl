@@ -96,6 +96,7 @@ def test_shift_ligatures_kept():
     ("Earnings per share (EPS) of R 2 each", "Earnings per share (EPS) of ₹ 2 each"),
     ("Basic earnings per equity share (R)", "Basic earnings per equity share (₹)"),
     ("Basic (C)", "Basic (₹)"),
+    ("(1) Basic (in ₹) (Face value H 2 Per Share)", "(1) Basic (in ₹) (Face value ₹ 2 Per Share)"),
     # ₹ drawn as an odd code point (HCLTECH FY2020)
     ("Basic (in ൘)", "Basic (in ₹)"),
     ("Earnings per equity share of ൘ 2 each", "Earnings per equity share of ₹ 2 each"),

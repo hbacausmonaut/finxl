@@ -219,7 +219,7 @@ _RUPEE_LETTERS = "`HJDKCIRL"  # letters seen as a bare "(X)" rupee on EPS lines
 _EPS_RE = re.compile(r"per\s+(equity\s+)?share|^(basic|diluted)\b|\beps\b|face\s+value", re.I)
 # a letter, "`", or a lone odd glyph (some fonts draw ₹ as "൘" or "৷")
 _RUPEE_SIGN = r"(?:[A-Z`]|[^\x00-\x7e₹é’‘“”–—\s])"
-_AMOUNT_AFTER = r"(?=\d+(\.\d+)?\s*(/\s*-?)?(\s*(per|each)\b|\s*\)|\s*$))"
+_AMOUNT_AFTER = r"(?=\d+(\.\d+)?\s*(/\s*-?)?(\s*(?i:per|each)\b|\s*\)|\s*$))"
 
 
 def rupee(label):
