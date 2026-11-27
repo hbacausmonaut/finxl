@@ -620,6 +620,31 @@ def locate_statements(doc):
                 scope = "standalone" if i - first <= 3 else "consolidated"
         cands.setdefault((scope, kind), []).append(i)
 
+    # Statements whose heading names their scope are the company's own. An unlabelled
+    # statement given that scope by proximity belongs to it only if it sits next to a labelled
+    # one; elsewhere it is a subsidiary's accounts reproduced in the report (BLUEDART: plain
+    # "STATEMENT OF PROFIT AND LOSS" of a subsidiary before the "CONSOLIDATED ..." set).
+    # Only when the scope has a labelled *set* (two kinds within a few pages), not a lone
+    # labelled summary table in the MD&A ("Standalone Cash Flow statement:").
+    # A dropped statement goes to the other scope (MOTHERSON: the plain "BALANCE SHEET" set is
+    # the standalone one, nearer the labelled consolidated pages than the MD&A's standalone table).
+    explicit = {i for i, _, sc, _ in raw if sc}
+    labelled = {s: [(i, k) for i, k, sc, _ in raw if sc == s] for s in ("standalone", "consolidated")}
+    has_set = {s: any(k1 != k2 and abs(i1 - i2) <= 4 for i1, k1 in lab for i2, k2 in lab)
+               for s, lab in labelled.items()}
+    moved = []
+    for key, c in list(cands.items()):
+        if has_set[key[0]]:
+            keep = [x for x in c if min(abs(x - a) for a, _ in labelled[key[0]]) <= 4]
+            other = "standalone" if key[0] == "consolidated" else "consolidated"
+            if not has_set[other]:
+                moved += [(x, key[1], other) for x in c if x not in keep and x not in explicit]
+            cands[key] = keep
+    for x, kind, scope in moved:
+        cands.setdefault((scope, kind), []).append(x)
+    for key in cands:
+        cands[key] = sorted(set(cands[key]))
+
     # The three statements of one scope sit together (BS, P&L, cash flow within a few
     # pages). Highlights pages and MD&A tables elsewhere can carry the same headings,
     # so pick the candidates that cluster together, not simply the first match.
