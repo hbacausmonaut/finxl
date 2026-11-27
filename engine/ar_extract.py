@@ -1076,8 +1076,11 @@ def parse_page(doc, vp, force_cols=None):
             if note_cols and NOTE_RE.match(w[4]) and \
                     any(abs((w[0] + w[2]) / 2 - nc) <= 12 for nc in note_cols):
                 continue  # note reference
-            if LEGACY_GLYPHS.search(w[4]):
-                continue  # bilingual reports: Hindi in a legacy font extracts as Latin-1 garbage
+            if len(LEGACY_GLYPHS.findall(w[4])) * 2 > len(w[4]):
+                # bilingual reports: Hindi in a legacy font extracts as Latin-1 garbage. A word with a
+                # single odd glyph among Latin letters is a ligature ("ƪnancial" = "financial"), kept
+                # for glyph repair
+                continue
             label_words.append(w)
         label = " ".join(w[4] for w in label_words).strip()
         if not label and not has_val:
