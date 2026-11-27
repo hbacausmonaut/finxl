@@ -222,7 +222,7 @@ def is_per_share_tag(tag):
 # ── Statement context ─────────────────────────────────────────────────────────
 SPLIT_RE = re.compile(r"owners|equity\s+holders|shareholders|holders\s+of|parent|non[\s-]*controlling|minority", re.I)
 NCI_RE = re.compile(r"non[\s-]*controlling|minority", re.I)
-ASSOC_RE = re.compile(r"associate|joint\s+venture|equity\s+method", re.I)
+ASSOC_RE = re.compile(r"associate|joint\s+venture|equity\s+method|equity[\s-]+accounted|investees", re.I)
 EXC_RE = re.compile(r"exceptional", re.I)
 DISC_RE = re.compile(r"discontinu", re.I)
 OCI_RE = re.compile(r"comprehensive|reclassified", re.I)
@@ -503,7 +503,9 @@ def _label_pass(cx):
             ok = {next(iter(ok)) + "_" + sec[4:]}  # "Basic" under "Continuing operations"
         if len(ok) == 1:
             cx.set(i, next(iter(ok)), "synonym")
-        elif not ok and len(cands) == 1 and cx.kind != "bs" and not cands & SECTION_SENSITIVE:
+        elif not ok and len(cands) == 1 and cx.kind == "pl" and not cands & SECTION_SENSITIVE:
+            # P&L layouts vary (exceptional items listed among expenses); balance-sheet and cash-flow
+            # sections are fixed by the standard, so a label outside its section stays untagged there
             cx.set(i, next(iter(cands)), "synonym")
 
 
@@ -540,7 +542,9 @@ def _top_items(cx, lo, hi, skip):
     span = [j for j in range(lo + 1, hi) if cx.valued[j] and j not in skip]
     covered = set()
     for j in span:
-        covered.update(m for m, _ in cx.members(j) if lo < m < hi)
+        # only lines above a total: quality's "parent line = the lines below it" guess also fires on
+        # identities such as discontinued profit before tax = its tax + its profit after tax
+        covered.update(m for m, _ in cx.members(j) if lo < m < j)
     return [j for j in span if j not in covered]
 
 
@@ -551,6 +555,15 @@ def _combo(cx, i, base, items):
     for signs in itertools.product((1, -1), repeat=len(items)):
         if cx.holds(i, list(zip(items, signs)), base):
             return list(signs)
+    if 2 <= len(items) <= 6:
+        # some items are memos of the block (a discontinued block printed as before-tax, tax and
+        # after-tax lines adds only its last line): allow leaving items out, fewest left out first
+        combos = sorted((s for s in itertools.product((1, -1, 0), repeat=len(items)) if 0 in s and any(s)),
+                        key=lambda s: s.count(0))
+        for signs in combos:
+            used = [(j, sg) for j, sg in zip(items, signs) if sg]
+            if cx.holds(i, used, base):
+                return list(signs)
     return None
 
 
@@ -590,6 +603,7 @@ def _pl_chain(cx):
         signs = _combo(cx, i, base, items)
         if signs is None:
             continue
+        items, signs = [j for j, s in zip(items, signs) if s], [s for s in signs if s]
         types = {_adj_type(cx, j) for j in items}
         if not items and nodes[-1]["i"] is None:
             nodes[-1]["i"] = i  # the line printed for total income - total expenses
@@ -620,6 +634,12 @@ def _name_chain(cx, nodes):
                 names[k] = "pl.pbt_before_exceptional"
         elif "assoc" in later and "assoc" not in before and "exc" not in before:
             names[k] = "pl.profit_before_assoc_exceptional"
+    # two lines with the same role (a subtotal printed twice): the later one, nearest the next step
+    last_of = {}
+    for k in sorted(names):
+        if names[k] != "pl.pbt":
+            last_of[names[k]] = k
+    names = {k: n for k, n in names.items() if n == "pl.pbt" or last_of[n] == k}
     tci_k = next((k for k in range(tax_k, len(nodes)) if "oci" in nodes[k]["types"]), None)
     after = list(range(tax_k, tci_k if tci_k is not None else len(nodes)))
     if after:
@@ -728,7 +748,8 @@ def _cf_roles(cx):
     cg = cx.find("cf.cash_generated_ops")
     if cg is not None:
         for k, _ in cx.members(cg):
-            if cx.members(k) and cx.tag[k] is None and re.search(r"before", cx.canon[k]):
+            if cx.members(k) and cx.tag[k] is None and \
+                    re.search(r"profit before|before working capital|before change", cx.canon[k]):
                 cx.set(k, "cf.op_profit_before_wc", "arithmetic")
     # the first line of the operating section is the starting profit
     first = next((i for i in range(cx.n) if cx.valued[i]), None)
