@@ -138,6 +138,8 @@ def tie_profit(pl, cf, y):
     pi = find_row(pl, want, y, rn) if want else None
     if pi is None or not _same_report((pl, pi, y), (cf, ci, y)):
         return None
+    if disc:  # the CF may start from total PBT while the P&L shows discontinued operations only net of tax
+        return None
     return "conflict", [(pl, pi, y), (cf, ci, y)], \
         f"P&L {pl[pi]['label']!r} {pl[pi]['values'][y]:,.2f} ≠ cash flow {cf[ci]['label']!r} {v:,.2f}"
 
@@ -175,8 +177,11 @@ def tie_cash(bs, cf, y):
     return None
 
 
+ASSETS_TOTAL_RX = re.compile(r"^total assets( [a-z]{1,5})?$|^total application funds$")
+
+
 def tie_balance(bs, y):
-    """BS total assets = total equity and liabilities."""
+    """BS total assets = total equity and liabilities. Returns a list of results (or None)."""
     rn = _rownum(bs)
     ai = find_row(bs, "bs.assets_total", y, rn)
     ei = find_row(bs, "bs.equity_liabilities_total", y, rn)
@@ -186,6 +191,17 @@ def tie_balance(bs, y):
     cells = [(bs, ai, y), (bs, ei, y)]
     if close(a, e):
         return "ok", cells, "total assets = total equity and liabilities"
+    # a second "Total assets" line that does tie: the first one is the odd one (a misread or a misplaced row)
+    other = next((i for nl, i, vals in rn if i != ai and vals.get(y) is not None and not bs[i].get("is_header")
+                  and (ASSETS_TOTAL_RX.search(nl) or bs[i].get("tag") == "bs.assets_total")
+                  and close(vals[y], e)), None)
+    out = []
+    if other is not None:
+        out.append(("ok", [(bs, other, y), (bs, ei, y)], "total assets = total equity and liabilities"))
+        if _same_report((bs, ai, y), (bs, ei, y)):
+            out.append(("conflict", [(bs, ai, y)], f"a second 'Total assets' line {a:,.2f} ≠ total equity and "
+                                                   f"liabilities {e:,.2f} (the other one ties)"))
+        return out
     if not _same_report(*cells):
         return None
     return "conflict", cells, f"total assets {a:,.2f} ≠ total equity and liabilities {e:,.2f}"
@@ -207,8 +223,8 @@ def tieouts(merged, scope, years):
         if bs:
             checks.append(("balance", tie_balance(bs, y)))
         for name, res in checks:
-            if res:
-                out.append((name, y) + tuple(res))
+            for one in (res if isinstance(res, list) else [res] if res else []):
+                out.append((name, y) + tuple(one))
     return out
 
 

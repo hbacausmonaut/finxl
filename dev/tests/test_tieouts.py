@@ -106,6 +106,23 @@ def test_profit_from_continuing_plus_discontinued():
     assert [t["result"] for t in tieouts.apply(m)] == ["ok"]
 
 
+def test_profit_with_discontinued_net_of_tax_is_not_a_conflict():
+    # P&L: continuing PBT, discontinued only net of tax; CF starts from total PBT
+    pl = pl_rows(pbt=100.0) + [row("Profit from discontinued operations (net of tax)", 3.0)]
+    m = book(pl, None, cf_rows(start=("Profit before tax", 104.0)))
+    assert tieouts.apply(m) == []
+
+
+def test_second_total_assets_line_that_ties():
+    bs = bs_rows(assets=320.0, eq_liab=600.0)
+    bs.insert(4, row("TOTAL ASSETS", 600.0))
+    m = book(None, bs, None)
+    res = sorted((t["result"], t["note"][:20]) for t in tieouts.apply(m))
+    assert [r for r, _ in res] == ["conflict", "ok"]
+    assert proof(bs, "Total assets")[0] == "red"
+    assert proof(bs, "TOTAL ASSETS")[0] == "green" and proof(bs, "Total equity and liabilities")[0] == "green"
+
+
 def test_cf_not_starting_from_profit_is_not_checked():
     cf = [row("Cash receipts from customers", 900.0), row("Cash paid to suppliers", -700.0),
           row("Profit before tax", 1.0)]
