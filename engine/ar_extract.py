@@ -1449,7 +1449,7 @@ RECON_RE = re.compile(r"^(opening|closing)\s+balance\b|reconciliation\s+(of|betw
                       r"|^balance\s+as\s+at\b|\bnon[\s-]*cash\s+changes\b|^cash\s*flows?\s*(\(net\))?\s*$"
                       # its lines, when the table runs on to a page without its heading (ONGC): borrowings
                       # are never part of the cash and cash equivalents shown under the closing line
-                      r"|^borrowings?\b|\bdebentures\b|\bterm\s+loans?\b|\bcommercial\s+papers?\b|\bbonds\b"
+                      r"|^((long|short)[\s-]*term\s+|(non[\s-]*)?current\s+)?borrowings?\b|\bdebentures\b|\bterm\s+loans?\b|\bcommercial\s+papers?\b|\bbonds\b"
                       r"|^movements?\s+in\s+(current\s+|non[\s-]*current\s+|short[\s-]*term\s+|long[\s-]*term\s+)?borrowings"
                       r"|^movements?\s+in\s+financial\s+liabilities"
                       # its column header, however the words of its two lines interleave:
