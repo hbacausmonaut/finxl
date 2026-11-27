@@ -172,3 +172,11 @@ def test_liabilities_first_balance_sheet_kept():
             row("Other financial assets", [1.0, 1.0]), row("Total assets", [100.0, 90.0]),
             row("Other income", [2.0, 1.0])]
     assert ax.trim_after_balance_sheet(rows) == rows
+
+
+def test_reconciliation_continued_on_next_page_without_heading():
+    rows = [row("Cash and Cash Equivalents as at the end of year", [10.0, 9.0]),
+            row("Non Convertible Debentures", [6.7, 284638.8]),
+            row("Working capital loan from banks", [770.0, 44877.0]),
+            row("Total", [9583.0, 1120293.9])]
+    assert labels(ax.trim_cash_flow_tail(rows)) == ["Cash and Cash Equivalents as at the end of year"]

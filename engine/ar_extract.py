@@ -89,6 +89,8 @@ NOTE_RE = re.compile(r"^\d{1,2}(\.\d{1,2})?([A-Za-z]|\([a-zA-Z]+\))?[,&]?$")
 YEAR_RE = re.compile(r"(?:20|19)\d{2}")
 MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+MONTH_WORD_RE = re.compile(r"(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?"
+                           r"|oct(ober)?|nov(ember)?|dec(ember)?)[.,]?", re.I)
 DATE_LINE_RE = re.compile(r"\b\d{1,2}(st|nd|rd|th)?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s*(19|20)\d{2}"
                           r"|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2},?\s*(19|20)\d{2}", re.I)
 ENUM_RE = re.compile(r"^(\(?[ivxlcIVXLC]+\)|[ivxlcIVXLC]+\.|\(?[a-zA-Z]\)|[a-zA-Z]\.|\d+\.|\d+\))\s+")
@@ -1015,6 +1017,10 @@ def parse_page(doc, vp, force_cols=None):
             break  # signature block, or the next statement starting lower on the page
         if CARRIED_RE.match(text):
             continue  # page-break line repeating the running total: "Carried forward - Other comprehensive income"
+        nums = [w[4] for w in ln if NUM_RE.match(w[4])]
+        if nums and all(YEAR_RE.fullmatch(n) for n in nums) and \
+                any(MONTH_WORD_RE.fullmatch(w[4]) for w in ln):
+            continue  # a column-header date line ("March 31, ... March 2023 2022"): its years are not amounts
         label_words, vals = [], [None] * len(cols)
         has_val = False
         for wi, w in enumerate(ln):
@@ -1427,7 +1433,10 @@ CLOSING_CASH_RE = re.compile(r"cash\s*(and|&)\s*cash\s+equivalents?\b.*\b(end|cl
 # balance / Cash flows / Non-cash changes / Closing balance"), "Net debt reconciliation".
 RECON_RE = re.compile(r"^(opening|closing)\s+balance\b|reconciliation\s+(of|between|forming)\b"
                       r"|liabilit(y|ies)\s+arising\s+from\s+financing|^net\s+debt\b"
-                      r"|^balance\s+as\s+at\b|^non[\s-]*cash\s+changes\b|^cash\s*flows?\s*(\(net\))?\s*$"
+                      r"|^balance\s+as\s+at\b|\bnon[\s-]*cash\s+changes\b|^cash\s*flows?\s*(\(net\))?\s*$"
+                      # its lines, when the table runs on to a page without its heading (ONGC): borrowings
+                      # are never part of the cash and cash equivalents shown under the closing line
+                      r"|^borrowings?\b|\bdebentures\b|\bterm\s+loans?\b|\bcommercial\s+papers?\b|\bbonds\b"
                       r"|^movements?\s+in\s+(current\s+|non[\s-]*current\s+|short[\s-]*term\s+|long[\s-]*term\s+)?borrowings", re.I)
 
 
