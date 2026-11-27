@@ -111,6 +111,10 @@ def download_report(item, folder):
 
 # ── 3-4. Extraction for one report ────────────────────────────────────────────
 STANDALONE_FALLBACK = "Standalone (no consolidated statements published)"
+# a consolidated statement's heading (or its line in the contents) anywhere in a report
+CONSOLIDATED_HEADING_RE = re.compile(
+    r"consolidated\s+(balance\s+sheet|statements?\s+of\s+(profit|assets|cash|financial\s+position|income)"
+    r"|cash\s*-?\s*flows?\s+statement|profit\s+(and|&)\s+loss|income\s+statement)", re.I)
 
 
 def extract_report(path, fy, scopes, ai=None, log=_noop):
@@ -127,8 +131,15 @@ def extract_report(path, fy, scopes, ai=None, log=_noop):
     for scope in scopes:
         # a report with no consolidated statements at all (no subsidiaries that year): a consolidated
         # run uses its standalone statements, labelled as such (approved by chat 2026-11-26)
-        fallback = scope == "consolidated" and not any(k[0] == scope for k in loc) \
-            and any(k[0] == "standalone" for k in loc)
+        # (not in a "both" run, which shows the standalone statements anyway), and only when no
+        # consolidated statement heading appears anywhere in the report's text: "not located" is not
+        # "not published"
+        fallback = scope == "consolidated" and "standalone" not in scopes \
+            and not any(k[0] == scope for k in loc) and any(k[0] == "standalone" for k in loc)
+        if fallback and any(CONSOLIDATED_HEADING_RE.search(pg.get_text()) for pg in doc):
+            fallback = False
+            log(f"    FY{fy}: consolidated statements not located, but the report names them; "
+                f"standalone statements not used in their place")
         if fallback:
             log(f"    FY{fy}: no consolidated statements published; using the standalone statements")
         for kind in kinds:
@@ -876,13 +887,18 @@ def write_workbook(out_path, company, ticker, screener_url, years, merged, sourc
         ws.cell(row=i, column=1, value=k).font = _font(bold=True, color=NAVY)
         ws.cell(row=i, column=2, value=v)
 
+    # every report of a consolidated run used its standalone statements: say so on the sheets themselves
+    used = [s for s in sources if s["scope"] == "consolidated" and s.get("pages")]
+    all_fallback = bool(used) and all(STANDALONE_FALLBACK in s["check"] for s in used)
+
     sheets = {}
     for key, rows in merged.items():
         if not rows:
             continue
         scope, kind = key
         name = SHEET_NAMES[key]
-        _, rownum = write_statement_sheet(wb, name, f"{company} — {scope.title()} {ar_extract.KINDS[kind]}",
+        scope_title = STANDALONE_FALLBACK if scope == "consolidated" and all_fallback else scope.title()
+        _, rownum = write_statement_sheet(wb, name, f"{company} — {scope_title} {ar_extract.KINDS[kind]}",
                                           rows, years, months, marks.get(key))
         sheets[key] = (name, rownum)
 
@@ -896,7 +912,8 @@ def write_workbook(out_path, company, ticker, screener_url, years, merged, sourc
     hdr(src, 1, 7, "Where every number came from")
     col_hdr(src, 2, ["FY", "Statement", "Scope", "PDF pages", "Method", "Check", "Report URL"])
     for i, s in enumerate(sources, 3):
-        for j, v in enumerate([s["fy"], s["statement"], s["scope"], s["pages"], s["method"], s["check"], s["url"]], 1):
+        scope_cell = STANDALONE_FALLBACK if all_fallback and STANDALONE_FALLBACK in s["check"] else s["scope"]
+        for j, v in enumerate([s["fy"], s["statement"], scope_cell, s["pages"], s["method"], s["check"], s["url"]], 1):
             c = src.cell(row=i, column=j, value=xl_text(v))
             c.border = _border()
             if j == 6 and str(v).startswith(("CHECK", "MISSING")):
@@ -1020,18 +1037,6 @@ def run(ticker, start_year, end_year, scope="consolidated", ai=None, out_dir=Non
                             "url": urls[fy], "quality": item.get("quality")})
         progress(0.30 + 0.6 * i / len(paths))
 
-    # standalone fallback: a standalone comparative column never replaces a year that a report with
-    # real consolidated statements covers (CERA FY2026 standalone vs the FY2025 consolidated report)
-    for key, by_fy in per_key.items():
-        real = {y for p in by_fy.values() if not p.get("standalone_fallback") for y in p.get("years") or []}
-        for p in by_fy.values():
-            if p.get("standalone_fallback"):
-                for ci, y in enumerate(p.get("years") or []):
-                    if y in real:
-                        for r in p["rows"]:
-                            if ci < len(r["values"]):
-                                r["values"][ci] = None
-
     # scale guard: a report read in the wrong unit (PARSER_PLAN 1.6)
     html, page_url = SCREENER_PAGES.get(ticker, (None, None))
     page_scope = "consolidated" if page_url and page_url.rstrip("/").endswith("consolidated") else "standalone"
@@ -1041,7 +1046,22 @@ def run(ticker, start_year, end_year, scope="consolidated", ai=None, out_dir=Non
             if new is None:
                 for s in sources:
                     if s["fy"] == fy and s["scope"] == scope_ and not s["check"].startswith("N/A"):
-                        s["check"] = "CHECK: unit unclear (revenue doesn't match Screener at any standard unit)"
+                        s["check"] = "CHECK: unit unclear (revenue doesn't match Screener at any standard unit)" \
+                            + (f"; {STANDALONE_FALLBACK}" if STANDALONE_FALLBACK in s["check"] else "")
+
+    # standalone fallback: a standalone comparative column never replaces a year that a usable report
+    # with real consolidated statements covers (a standalone-only year next to consolidated ones)
+    for key, by_fy in per_key.items():
+        real = {y for p in by_fy.values()
+                if not p.get("standalone_fallback") and not p.get("unit_unclear") and p.get("ok")
+                for y in p.get("years") or []}
+        for p in by_fy.values():
+            if p.get("standalone_fallback"):
+                for ci, y in enumerate(p.get("years") or []):
+                    if y in real:
+                        for r in p["rows"]:
+                            if ci < len(r["values"]):
+                                r["values"][ci] = None
 
     merged = {}
     all_years = set()

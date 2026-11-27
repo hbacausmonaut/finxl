@@ -94,7 +94,7 @@ def check(per_key, scope, refs, to_crore, log=lambda *a: None):
         progress = False
         for fy in list(pending):
             # a neighbour agreeing on some revenue-like row can't overrule the reference: a report far
-            # off Screener at its stated unit is usually the wrong statement (MOTHERSON FY2023)
+            # off Screener at its stated unit is usually the wrong statement (e.g. standalone picked as consolidated)
             if not far_off(fy, cur[fy]) and neighbour_hits(fy, cur[fy], known):
                 known[fy] = cur[fy]  # agrees with a trusted neighbour as printed
             else:
