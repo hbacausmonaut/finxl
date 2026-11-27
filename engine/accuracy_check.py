@@ -90,31 +90,36 @@ def screener_source(ticker):
             html = requests.get(url, headers=fetchdocs.HEADERS, timeout=30).text
         except requests.RequestException:
             continue
-        soup = BeautifulSoup(html, "html.parser")
-        tables = {}
-        for sec in ("profit-loss", "balance-sheet", "cash-flow"):
-            node = soup.find("section", id=sec)
-            table = node.find("table") if node else None
-            if not table:
-                continue
-            heads = [th.get_text(strip=True) for th in table.find("thead").find_all("th")]
-            years = [int(m.group(1)) if (m := re.match(r"Mar (\d{4})", h)) else None for h in heads]
-            rows = {}
-            for tr in table.find("tbody").find_all("tr"):
-                cells = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
-                if not cells:
-                    continue
-                label = re.sub(r"[\s+ ]+$", "", cells[0]).strip().lower()
-                vals = {}
-                for y, c in zip(years[1:], cells[1:]):
-                    c = c.replace(",", "").replace("%", "")
-                    if y and re.fullmatch(r"-?\d+(\.\d+)?", c):
-                        vals[y] = float(c)
-                rows[label] = vals
-            tables[sec] = rows
-        out[scope] = {m: next((v for k, v in tables.get(sec, {}).items() if re.search(rx, k)), {})
-                      for m, (sec, rx) in SCREENER_ROWS.items()}
+        out[scope] = screener_metrics(html)
     return out
+
+
+def screener_metrics(html):
+    """{metric: {year: value in ₹ crore}} from one screener.in company page."""
+    soup = BeautifulSoup(html, "html.parser")
+    tables = {}
+    for sec in ("profit-loss", "balance-sheet", "cash-flow"):
+        node = soup.find("section", id=sec)
+        table = node.find("table") if node else None
+        if not table or not table.find("thead") or not table.find("tbody"):
+            continue
+        heads = [th.get_text(strip=True) for th in table.find("thead").find_all("th")]
+        years = [int(m.group(1)) if (m := re.match(r"Mar (\d{4})", h)) else None for h in heads]
+        rows = {}
+        for tr in table.find("tbody").find_all("tr"):
+            cells = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
+            if not cells:
+                continue
+            label = re.sub(r"[\s+ ]+$", "", cells[0]).strip().lower()
+            vals = {}
+            for y, c in zip(years[1:], cells[1:]):
+                c = c.replace(",", "").replace("%", "")
+                if y and re.fullmatch(r"-?\d+(\.\d+)?", c):
+                    vals[y] = float(c)
+            rows[label] = vals
+        tables[sec] = rows
+    return {m: next((v for k, v in tables.get(sec, {}).items() if re.search(rx, k)), {})
+            for m, (sec, rx) in SCREENER_ROWS.items()}
 
 
 def _xbrl_facts(xml):

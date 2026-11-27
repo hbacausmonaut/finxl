@@ -18,6 +18,12 @@
 ## Approved to build
 *Current goal (2026-11-25): **parser v1.1**, item 7. The roadmap after it: pre-extracted database (Nifty 50, then Nifty 100), then features (ratios, charts, MCP).*
 
+### 8. Multi-agent run of item 7 (approved by Harsh via chat, 2026-11-27). DO THIS NOW
+Full spec: **`docs/MULTI_AGENT_PLAN.md`**. It's the same work as item 7, done by **6 parallel agents** (LEAD + A units, B symbols, C rows, D tagging, E cross-checks), each in its own git worktree with its own files. Only the LEAD merges, one branch at a time, after a review check and the scoreboard.
+- **Usage caps lifted** (session and weekly). The weekly limit resets Sat 2026-11-28 at about 14:30 IST. If a limit is hit, commit and resume after the reset.
+- Review stops (⏸), the quality rules and "done when" from item 7 are unchanged. Nothing goes to `main`, and nothing is pushed, without chat approval.
+- **Start:** the LEAD session does MULTI_AGENT_PLAN "Setup" first, committing the WIP scale guard on `main` before creating the worktrees.
+
 ### 7. Parser v1.1: clean, aligned statements (approved by Harsh via chat, 2026-11-25). DO THIS NOW
 Full spec: **`docs/PARSER_PLAN.md`**. Phases 0 → 4, in order:
 - **0:** scoreboard and test sets; product limited to FY2017–26
@@ -39,6 +45,18 @@ How this item runs:
 
 #### Chat review
 *(Chat writes verdicts here: approved / send back / changes, plus synonym decisions.)*
+
+**2026-11-26: Phase 0 review: APPROVED. Start Phase 1.**
+- Baseline accepted as recorded in LOOP_REPORT (C0.4). C2.1 and C2.2 ran correctly as (S) chunks.
+- **Phase 1 priority order changes:** do **C1.3 (units and scale guard) first**. HOLDOUT shows 13 of 155 scale errors against 1 of 325 on N50, so unit errors are common on companies the parser hasn't seen, and they're the most damaging error. Then C1.1, then C1.2.
+- **Split `empty_rows_pct`** into (a) `split_suspect_pct` (rows whose missing years are filled by another row with a similar label or the same mined pair) and (b) `partial_rows_pct` (genuinely short-lived lines). Target only (a). Do this in C1.4, and recompute the baseline numbers for both.
+- **PAGEIND and RELAXO (standalone only):** approved behaviour: when a report has no consolidated statements at all, use the standalone statements for that year in a consolidated run, and label the sheet "Standalone (no consolidated statements published)". Confirm on those two in Phase 1.
+- **Synonyms:** agree. **Don't review now.** Rerun mining after Phase 1 (N50 + REG + N100). Then present **only the seed candidates** (evidence ≥ 3, ≥ 2 companies) for chat review; everything else stays pending. CF working-capital wording pairs ("(Increase)/decrease" vs "Increase/(decrease)") may share a tag, but the value keeps its printed sign; only values that matched in mining count as evidence.
+- **C0.1 (not pushed):** keep it unpushed. Push together with the Phase 1 results, after chat approves Phase 1, so the live app changes once.
+- **Calibration noted** (setup chunks about 4× under estimate). Keep measuring on the parser chunks.
+- **Weekly usage was 49% at the start.** The 80% weekly cap stands.
+- The laptop slept overnight during REG: Harsh will fix the power settings. If a run is interrupted, resume it; don't restart it.
+
 
 ### Earlier items (DocFetcher era, all closed)
 ### 6. Cloud setup + launch (approved 2026-11-04; do this FIRST, from the local Claude Code)
@@ -132,6 +150,8 @@ Build a review screen in the Streamlit app so Harsh can check extracted figures 
 
 ## Questions for chat
 *(Claude Code writes here.)*
+
+- **Scale errors caused by NSE's reference data (2026-11-27, C1.3):** the scoreboard checks revenue against NSE XBRL first, else Screener. TRENT FY2022 (NSE 44.98 vs our 4,498.02) and SRF FY2023 (NSE 148.7 vs our 14,870.25) count as scale errors, but Screener agrees with ours and NSE's figure is 100× off. Proposal: count a scale error only when every available reference (NSE and Screener) disagrees. No scoreboard change until chat approves.
 
 - **Extend to 10 years (Harsh, 2026-11-05):** after the current workflow is finished, Harsh wants an update where the parser is trained and tested on the last 10 years of data, from 2016 (the tested range today is FY2020–FY2026). PROJECT_PLAN only lists this as "later", so it needs a scope decision and an Approved item. To settle: exact start year (FY2016 or calendar 2016), how many companies to test, what "done" means, and how scanned or old-format reports should be handled. Not started.
 

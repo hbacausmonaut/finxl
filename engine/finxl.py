@@ -33,6 +33,7 @@ from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
 import ar_extract
+import scale_guard
 import fetchdocs
 import llm_extract
 import quality
@@ -43,7 +44,7 @@ SCRIPT_VERSION = "v1"
 # Downloaded PDFs are cached outside the (OneDrive-synced) project folder
 CACHE_DIR = os.environ.get("DOCFETCHER_CACHE", os.path.join(os.path.expanduser("~"), "DocFetcherData"))
 
-TO_CRORE = {"crore": 1.0, "lakh": 0.01, "million": 0.1, "thousand": 0.0001, None: 1.0}
+TO_CRORE = {"crore": 1.0, "lakh": 0.01, "million": 0.1, "thousand": 0.0001, "rupees": 1e-7, None: 1.0}
 
 SHEET_NAMES = {
     ("consolidated", "pl"): "Consol P&L",
@@ -62,9 +63,13 @@ def _noop(*_a, **_k):
 
 
 # ── 1-2. Screener lookup + download ──────────────────────────────────────────
+SCREENER_PAGES = {}  # ticker -> (html, url) of the last list_reports call; reused for the scale guard
+
+
 def list_reports(ticker):
     """Returns (screener_url, [{'year': 2025, 'label', 'url'}...]) newest first, one per year."""
     html, url = fetchdocs.fetch_screener_page(ticker)
+    SCREENER_PAGES[ticker.upper().strip()] = (html, url)
     if not html:
         raise RuntimeError(f"Could not find '{ticker}' on screener.in. Check the ticker (e.g. RELIANCE, TCS).")
     soup = BeautifulSoup(html, "html.parser")
@@ -1002,6 +1007,17 @@ def run(ticker, start_year, end_year, scope="consolidated", ai=None, out_dir=Non
                             "pages": item["pages"], "method": item["method"], "check": item["check"],
                             "url": urls[fy], "quality": item.get("quality")})
         progress(0.30 + 0.6 * i / len(paths))
+
+    # scale guard: a report read in the wrong unit (PARSER_PLAN 1.6)
+    html, page_url = SCREENER_PAGES.get(ticker, (None, None))
+    page_scope = "consolidated" if page_url and page_url.rstrip("/").endswith("consolidated") else "standalone"
+    for scope_ in scopes:
+        refs = scale_guard.screener_revenue(html) if scope_ == page_scope else {}
+        for fy, (old, new, _) in scale_guard.check(per_key, scope_, refs, TO_CRORE, log).items():
+            if new is None:
+                for s in sources:
+                    if s["fy"] == fy and s["scope"] == scope_ and not s["check"].startswith("N/A"):
+                        s["check"] = "CHECK: unit unclear (revenue doesn't match Screener at any standard unit)"
 
     merged = {}
     all_years = set()

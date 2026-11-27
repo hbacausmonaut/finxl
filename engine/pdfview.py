@@ -22,7 +22,7 @@ import ar_extract
 CACHE_DIR = os.environ.get("DOCFETCHER_CACHE", os.path.join(os.path.expanduser("~"), "DocFetcherData"))
 
 # Report unit -> factor to ₹ crore (same table as finxl.TO_CRORE)
-TO_CRORE = {"crore": 1.0, "lakh": 0.01, "million": 0.1, "thousand": 0.0001, None: 1.0}
+TO_CRORE = {"crore": 1.0, "lakh": 0.01, "million": 0.1, "thousand": 0.0001, "rupees": 1e-7, None: 1.0}
 
 PAGE_RE = re.compile(r"^\s*(\d+)\s*([LR])?\s*$", re.I)
 

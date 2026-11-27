@@ -4,6 +4,16 @@
 
 ---
 
+### Chunk C1.3 (WIP): 2026-11-27: units and scale guard (started single-agent; continues as agent A, item 8)
+Commit: WIP on `main` (see git log), base of `loop/integration`.
+What changed so far:
+- `ar_extract.UNIT_RE` reads "₹ / Lakh" with ₹ drawn in a symbol font ("H / Lakh", "` / Lakhs"): DIXON FY2024 and FY2026 had no unit read.
+- New `engine/scale_guard.py`, called in `finxl.run` before merging: checks each report's revenue against Screener (the company page the run already fetches) and against the same year in the neighbouring report. It changes the unit only when the stated unit fits nothing and exactly one other unit fits ≥ 2 pieces of evidence; if revenue is > 2× off at the stated unit and no unit fits, the report is "unit unclear" (red, no confirmed figures).
+- New unit `rupees` (CERA FY2017 prints whole rupees).
+- Tool check: DIXON (FY2023/25/26 were 100×), CERA (FY2017 100×) and KAYNES (10×; FY2025 revenue now ₹2,722 crore) correct.
+- TRENT FY2022 and SRF FY2023 still count as scale errors, but there NSE's own figure is 100× off and ours matches Screener (question for chat).
+Not yet: GOLD/N50 verification, KAYNES unit read from the page, MOTHERSON and BLUEDART (uneven ratios, not a unit problem).
+
 ### Chunk C2.2 (S): 2026-11-26: first mining run (N50)
 Output: `engine/synonyms_pending.json` (not used by the engine). 38 companies: **2,562 pairs**, 103 seed candidates (evidence ≥ 3 across ≥ 2 companies; CF 64, P&L 26, BS 13), 560 with a proposed tag; dropped 166 conflicts and 8 opposites.
 Top pairs: "Net increase in cash…" = "Net increase/(decrease) in cash…" (18, 11 companies, `cf.net_change`); "Profit/(loss) for the year" = "Profit for the year" (9, 7, `pl.pat`); "Depreciation and amortisation expense(s)" (9, 5, `pl.dna`); "Employee benefits expense(s)" (8, 6, `pl.employee`).

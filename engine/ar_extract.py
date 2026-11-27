@@ -76,7 +76,9 @@ FOOTER_RE = re.compile(r"as\s+per\s+our\s+report|for\s+and\s+on\s+behalf|in\s+te
                        r"|chartered\s+accountants|firm\s+reg(n|istration)\.?\s+no|membership\s+no", re.I)
 
 UNIT_RE = re.compile(r"(?:₹|rs\.?|inr|`|₹)\s*(?:in\s+)?(crores?|lakhs?|lacs?|millions?|thousands?|['‘’]000)"
-                     r"|(?:in|amount\s+in)\s+(?:₹|rs\.?|inr|`)?\s*(crores?|lakhs?|lacs?|millions?|thousands?|['‘’]000)", re.I)
+                     r"|(?:in|amount\s+in)\s+(?:₹|rs\.?|inr|`)?\s*(crores?|lakhs?|lacs?|millions?|thousands?|['‘’]000)"
+                     # "₹ / Lakh", "₹/Crore", with ₹ drawn in a symbol font ("H / Lakh", "` / Lakhs")
+                     r"|(?:^|(?<=\s))(?:₹|rs\.?|inr|`|[HJDKCIR])\s*/\s*(crores?|lakhs?|lacs?|millions?|thousands?)\b", re.I)
 
 NUM_RE = re.compile(r"^\(?-?[\d,]*\d(\.\d+)?\)?\*{0,2}$")
 NIL_TOKENS = {"-", "–", "—", "--", "nil", "Nil"}
@@ -753,7 +755,7 @@ def detect_unit(text):
     if not m:
         hits = [(mm.start(), unit) for unit, rx in UNIT_EXTRA for mm in [rx.search(text)] if mm]
         return min(hits)[1] if hits else None
-    u = (m.group(1) or m.group(2)).lower()
+    u = next(g for g in m.groups() if g).lower()
     if u.startswith("crore"):
         return "crore"
     if u.startswith(("lakh", "lac")):
