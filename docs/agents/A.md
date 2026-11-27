@@ -3,8 +3,8 @@
 **Task 1:** PARSER_PLAN 1.6 (units and scale guard; KAYNES, DIXON, TRENT correct).
 **Task 2:** standalone fallback (approved by chat 2026-11-26): a report with no consolidated statements at all uses its standalone statements in a consolidated run.
 
-**Status:** READY for merge: Task 1 (1.6) and Task 2 (standalone fallback), branch tip.
-**Last code checkpoint:** `ebdb5d9`
+**Status:** READY for merge (after the LEAD review fixes): Task 1 (1.6) and Task 2 (standalone fallback), branch tip.
+**Last code checkpoint:** `152b5eb`
 
 ## Task 1: what changed (on top of the WIP scale guard `e40aedf`)
 - `ar_extract.UNIT_RE`: abbreviations right after a rupee sign: "(All amounts are in \` Mn …)", "₹ in Cr." (`detect_unit` maps `mn` → million, `cr` → crore).
@@ -40,6 +40,30 @@
 - PAGEIND: run no longer fails; all 10 reports via the fallback; revenue 2016–26 within 0.1% of Screener.
 - RELAXO: run no longer fails; 2018–26 match Screener. **FY2017 report: no statements located at all** (`locate_statements` finds nothing; LEAD item 6).
 - CERA: FY2026 filled from standalone (revenue 2,050.12); FY2025 stays the consolidated 1,926.15.
+
+## LEAD review fixes (`152b5eb`)
+1. **Second signal:** the fallback runs only when no consolidated statement heading appears anywhere in the report's text (`CONSOLIDATED_HEADING_RE`: "consolidated balance sheet / statement of profit|assets|cash|financial position|income / cash flow statement / profit and loss / income statement", which also matches contents lines). Otherwise the old N/A stays, with the log line "consolidated statements not located, but the report names them". The bare word "consolidated" is not used ("consolidated share certificate", "consolidated basis" appear in standalone-only reports).
+   - Survey of every REG/N50 report the baseline marks N/A (30 reports): all 21 that the locator finds standalone-only (PAGEIND, RELAXO, CERA 2026, NESTLEIND, CROMPTON 2018, VINATIORGA, HDFCAMC, IRCTC) have **0** heading hits; IRCTC FY2020 even says the company "has not prepared the consolidated financial Statement". Reports with consolidated statements that the locator misses (TCS 2017, INDHOTEL 2018) have heading hits; they, POWERGRID 2025, GODREJPROP / SHREECEM 2018 and KPRMILL have no standalone pages located either, so no fallback can happen there.
+   - Image-only pages after the statements are **not** a usable signal (0–6 in genuine standalone-only reports).
+   - Direct test: CERA FY2025 with its consolidated pages removed from the locator result stays N/A (no fallback); CERA FY2026 falls back.
+2. **No fallback when `"standalone" in scopes`** (scope "both"): CERA FY2026 "both" gives consolidated N/A plus standalone parsed once.
+3. **Blanking** now runs after the scale guard and counts a year as covered only by a report that is real consolidated, `ok` and not `unit_unclear`.
+4. **Sheet label:** in `write_workbook` only (title strings): when every consolidated source that has pages used the fallback, the statement sheet titles read "<company> — Standalone (no consolidated statements published) <statement>" and the Sources scope cell says the same (PAGEIND checked). A mix (CERA) keeps "Consolidated" titles and the per-year label in the Sources check. A unit-unclear check text keeps the fallback label. `write_statement_sheet` untouched.
+5. Company names removed from the new comments.
+
+**Functions touched in Task 2, overall (`engine/finxl.py`):** constants `STANDALONE_FALLBACK`, `CONSOLIDATED_HEADING_RE`; `extract_report`; `run()` (blanking block, unit-unclear check text); `write_workbook` (sheet title and Sources scope cell strings).
+
+**Scores after the fixes** (`152b5eb`, `--rerun`): GOLD (`GOLD_20261127_2000_a-review`) identical to baseline, gold PASS. REG (`REG_20261127_2009_a-review`):
+| Company | baseline → now |
+|---|---|
+| PAGEIND | ERROR → fill 100, scale 0/10, junk 6, confirmed 1891/1943; fallback all 10 years |
+| RELAXO | ERROR → fill 92.3, scale 0/8, junk 4; fallback 2019–26; FY2017–18 N/A (locator finds nothing at all) |
+| CERA | fill 94.9 → 95.4, scale 1/9 → 0/9, junk 29 → 23; fallback FY2026 only |
+| DIXON | scale 3/10 → 0/10, split 4 → 0, junk 8 → 6 |
+| TCS (consolidated; FY2017 not located) | identical to baseline; no fallback (FY2017 stays N/A) |
+| MOTHERSON | not like for like: FY2017–19 are newly downloaded. Fill 76.2 → 95.4; scale 2/8 → 4/10 (the two new ones are FY2017–18, the same wrong statement); FY2017–20 and FY2023 marked unit unclear; confirmed 1978/2041 → 1504/2773 because the unclear reports don't count |
+
+No company with consolidated statements falls back in any run (GOLD's 5, TCS, DIXON, MOTHERSON, BLUEDART, TRENT).
 
 ## Scores measured (on `32d63af`, `--workers 1`, cached reports)
 **GOLD** (`GOLD_20261127_0852_a-units`): identical to baseline: fill 90.8, scale 0/15, split 0, junk 1, empty 6.3, confirmed 96.7, gold PASS (only SYMPHONY #96).
