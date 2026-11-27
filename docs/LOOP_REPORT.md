@@ -4,6 +4,21 @@
 
 ---
 
+### Merge 1: agent A (units, scale guard, standalone fallback): 2026-11-27 (LEAD)
+Branch `claude/a-units-2b7ebc` → `loop/integration` `687c1c4`. Review subagent: MERGE (no ticker code, no test edits, no HOLDOUT, ownership kept). It found one high-risk point, fixed by A before the merge: the fallback fired whenever consolidated pages weren't *located*, not only when none were *published*. It now needs no consolidated heading anywhere in the report, it is skipped in scope "both", and sheet titles say "Standalone (no consolidated statements published)" when every report used it.
+What it does: units read from "₹ Mn"/"₹ Cr" and "rounded off to the nearest …"; the scale guard (Screener + neighbouring report) corrects a unit only on unique evidence, or marks the report "unit unclear" (red, no confirmed figures); a report with no consolidated statements uses its standalone ones in a consolidated run.
+
+| Set | headline_fill | scale_errors | split_rows | junk_rows | empty_rows_pct | confirmed_pct | errors |
+|---|---|---|---|---|---|---|---|
+| GOLD (baseline → now) | 90.8 → 90.8 | 0 → 0 | 0 → 0 | 1 → 1 | 6.3 → 6.3 | 96.7 → 96.7 | gold PASS |
+| N50 | 92.9 → 92.8 | 1 → 1 | 161 → 162 | 338 → 353 | 31.6 → 32.0 | 95.7 → 95.7 | 0 → 0 |
+| HOLDOUT (scores only) | 92.9 → 93.0 | **13 → 5** | 78 → 75 | 150 → 155 | 34.5 → **33.2** | 94.5 → **88.2** | LGEINDIA now runs |
+
+**Kept, with two worse-looking numbers explained:**
+- N50: the only company that changed is **NESTLEIND** (standalone statements only). Before the merge most of its statements weren't read: headline cells filled 27 → **97 of 117**, confirmed figures 498 → 1,636, revenue within 0.1% of Screener in every year it covers. Its new junk rows are shifted-font text and the cash-flow reconciliation tables that agents B and C fix; they show up now because the statements are read at all. N50's fill falls by 0.1 only because NESTLEIND's standalone years now count as expected years.
+- HOLDOUT `confirmed_pct` 94.5 → 88.2: by design, statements marked "unit unclear" no longer claim confirmed figures (PARSER_PLAN 1.6), and LGEINDIA (previously an error) is now scored. HOLDOUT outputs are not looked at, so the split between the two can't be shown. **For chat:** accept, or ask for a separate `unclear_pct` score so this is visible.
+- Also from A: TRENT FY2024's Screener link is a one-page BSE cover letter (source-data gap; FY2024 comes from the FY2025 comparative). BLUEDART FY2017–24 (a subsidiary's statement picked) and MOTHERSON FY2020/FY2023 (standalone picked as consolidated) went to agent C. RELAXO FY2017 has no text layer (scanned).
+
 ### Item 8 setup and C1.4 score split: 2026-11-27 (LEAD)
 **Multi-agent run started** (CHAT_HANDOFF item 8). `loop/integration` cut from the C1.3 WIP commit `e40aedf`. Agents in their own worktrees, from `loop/integration`: A units (`a-units`, medium), B symbols (`b-glyphs`, medium), C rows (`c-rows`, high), D tagging (`d-tagging`, high), E cross-checks (`e-tieouts`, medium); all Opus.
 Scoreboard plumbing (`56c597f`): Screener pages and NSE/Screener reference revenue are cached once in `~/DocFetcherData/_scoreboard/` for all worktrees (seeded with the 125 baseline reference files); `--download-only`; `<SET>_latest.json` is written only with `--save-latest` (LEAD). GOLD on `loop/integration` (with the WIP scale guard) = baseline exactly, gold PASS.
