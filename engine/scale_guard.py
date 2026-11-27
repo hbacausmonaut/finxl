@@ -93,11 +93,13 @@ def check(per_key, scope, refs, to_crore, log=lambda *a: None):
     while pending and progress:
         progress = False
         for fy in list(pending):
-            if neighbour_hits(fy, cur[fy], known):
+            # a neighbour agreeing on some revenue-like row can't overrule the reference: a report far
+            # off Screener at its stated unit is usually the wrong statement (e.g. standalone picked as consolidated)
+            if not far_off(fy, cur[fy]) and neighbour_hits(fy, cur[fy], known):
                 known[fy] = cur[fy]  # agrees with a trusted neighbour as printed
             else:
                 fits = {u: ref_hits(fy, u) + neighbour_hits(fy, u, known) for u in UNITS}
-                fits = {u: ev for u, ev in fits.items() if ev}
+                fits = {u: ev for u, ev in fits.items() if ev and not far_off(fy, u)}
                 if len(fits) == 1 and len(next(iter(fits.values()))) >= 2:
                     u, ev = next(iter(fits.items()))
                     known[fy] = u
@@ -126,7 +128,7 @@ def check(per_key, scope, refs, to_crore, log=lambda *a: None):
                 p["unit_corrected"] = f"{old or 'not printed'} → {new}"
         if new is None:
             log(f"  FY{fy} {scope}: unit unclear (revenue is off Screener by more than 2× at the stated unit, "
-                f"and no single unit fits); figures marked red")
+                f"and no single unit fits: a wrong unit, or the wrong statement picked); figures marked red")
         else:
             log(f"  FY{fy} {scope}: unit corrected from {old or 'not printed (₹ crore assumed)'} to {new} "
                 f"(revenue matches: {', '.join(map(str, ev))})")
