@@ -1,10 +1,10 @@
-# Agent B: Symbols (branch `b-glyphs`)
+# Agent B: Symbols (branch `claude/b-glyphs-d93289`)
 
 **Task:** PARSER_PLAN 1.1: one general glyph-repair mechanism replacing the per-company maps; keep the HCLTECH tests passing.
 
 **Status:** READY for merge (one request for the LEAD below, in agent C's code; not needed for this merge).
 
-**Last checkpoint:** see `git log -1 b-glyphs` (code at `9dff623`, this file after it). Base: `56c597f`.
+**Last checkpoint:** see `git log -1 claude/b-glyphs-d93289` (code at `9dff623`, this file after it). Base: `56c597f`.
 
 ## What changed
 - New `engine/glyphs.py`:
