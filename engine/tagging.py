@@ -72,7 +72,7 @@ SAME_WORD = {"period": "year", "amortization": "amortisation", "expenditure": "e
 def _sing(w):
     if len(w) > 4 and w.endswith("ies"):
         return w[:-3] + "y"
-    if len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+    if len(w) > 3 and w.endswith("s") and not w.endswith(("ss", "us", "is")):  # surplus, basis
         return w[:-1]
     return w
 
@@ -489,12 +489,22 @@ SECTION_SENSITIVE = {"pl.pat_owners", "pl.pat_nci", "pl.oci_owners", "pl.oci_nci
 
 
 # ── 1. Labels ─────────────────────────────────────────────────────────────────
+WC_PREFIX_RE = re.compile(r"^(net )?(increase decrease|decrease increase|increase|decrease|movement|change)"
+                          r"( decrease| increase)?\s+")
+
+
 def _label_pass(cx):
     for i in range(cx.n):
         if not cx.valued[i] or not cx.canon[i]:
             continue
         key = (cx.kind, cx.canon[i])
         cands = {cx.syn[key]} if key in cx.syn else set(cx.cs.seed.get(key, ()))
+        if not cands and cx.kind == "cf" and cx.section[i] == "op_wc":
+            # "(Increase)/decrease in trade receivables" under working capital is the line
+            # "Trade receivables" (the printed sign is kept; chat 2026-11-26)
+            bare = WC_PREFIX_RE.sub("", cx.canon[i])
+            if bare != cx.canon[i]:
+                cands = {cx.syn[(cx.kind, bare)]} if (cx.kind, bare) in cx.syn else set(cx.cs.seed.get((cx.kind, bare), ()))
         if not cands:
             continue
         ok = cands & _allowed(cx, i)
@@ -945,6 +955,8 @@ def queue_entries(parsed, kind, tags=None, company=None, fy=None, scope="consoli
         tag = t["tag"] if isinstance(t, dict) else t[0]
         if tag or r.get("is_header") or not any(v is not None for v in r["values"]) or r.get("junk"):
             continue
+        if canon(r["label"]) in ("", "subtotal", "sub total", "total"):
+            continue  # an unlabelled figure: nothing to resolve by its label
         prev = next((rows[k]["label"] for k in range(i - 1, -1, -1) if rows[k]["label"].strip()), None)
         nxt = next((rows[k]["label"] for k in range(i + 1, len(rows)) if rows[k]["label"].strip()), None)
         head = next((rows[k]["label"] for k in range(i - 1, -1, -1) if rows[k].get("is_header")), None)
@@ -960,7 +972,7 @@ def queue_entries(parsed, kind, tags=None, company=None, fy=None, scope="consoli
 def write_queue(entries, path=QUEUE_FILE, **meta):
     """
     Group queue entries by (statement, normalised label) and write them, most frequent first:
-    {statement, norm, count, companies, parents, occurrences: [up to 5 entries with full context]}.
+    {statement, norm, count, companies, parents, occurrences: [up to 3 entries with full context]}.
     """
     groups = {}
     for e in entries:
@@ -971,7 +983,7 @@ def write_queue(entries, path=QUEUE_FILE, **meta):
         g["companies"].add(e["company"])
         if e.get("parent"):
             g["parents"][e["parent"]] = g["parents"].get(e["parent"], 0) + 1
-        if len(g["occurrences"]) < 5 and not any(o["company"] == e["company"] for o in g["occurrences"]):
+        if len(g["occurrences"]) < 3 and not any(o["company"] == e["company"] for o in g["occurrences"]):
             g["occurrences"].append({k: v for k, v in e.items() if k not in ("statement", "norm")})
     items = []
     for g in sorted(groups.values(), key=lambda g: (-len(g["companies"]), -g["count"], g["statement"], g["norm"])):

@@ -168,7 +168,7 @@ def measure(companies, code, stale_ok=False, pending=False, queue=False):
                         if not r["is_header"] and any(v is not None for v in r["values"]):
                             cov_pending[kind][how or "untagged"] += 1
                 if queue:
-                    queue_items.extend(tagging.queue_entries(s, kind, tags, company=t, fy=fy))
+                    queue_items.extend(tagging.queue_entries(s, kind, full, company=t, fy=fy))
         # consistency: a tag's FY value in report FY vs the same tag's FY value in report FY+1
         for fy in sorted(tagged):
             nxt = tagged.get(fy + 1)
