@@ -64,7 +64,7 @@ STOP_RE = re.compile(r"statements?\s+of\s+changes\s+in\s+equity|notes\s+(to|form
 
 FOOTER_RE = re.compile(r"as\s+per\s+our\s+report|for\s+and\s+on\s+behalf|in\s+terms\s+of\s+our\s+report"
                        r"|schedules\s+referred\s+to\s+(above|herein)\s+form|notes\s+referred\s+to\s+above\s+form"
-                       r"|the\s+accompanying\s+notes|see\s+accompanying\s+notes"
+                       r"|the\s+accompanying\s+notes|see\s+accompanying\s+notes|^\s*accompanying\s+notes\s+to\b"
                        r"|significant\s+accounting\s+policies\s+and\s+notes"
                        r"|the\s+above\s+(consolidated\s+|standalone\s+)?(statements?\s+of\s+)?cash\s+flows?"
                        r"|the\s+above\s+.{0,30}receipts\s*(&|and)\s*payments\s+account"  # insurers (ICICIGI)
@@ -82,6 +82,7 @@ UNIT_RE = re.compile(r"(?:₹|rs\.?|inr|`|₹)\s*(?:in\s+)?(crores?|lakhs?|lacs?
                      # abbreviations, only right after a rupee sign: "(All amounts are in ` Mn)", "₹ in Cr."
                      r"|(?:^|(?<=[\s(]))(?:₹|rs\.?|inr|`)\s*(?:in\s+)?(mn|crs?\.?|lacs?)(?![a-z])", re.I)
 
+CARRIED_RE = re.compile(r"\s*(carried|brought)\s+(forward|over)\b", re.I)
 NUM_RE = re.compile(r"^\(?-?[\d,]*\d(\.\d+)?\)?\*{0,2}$")
 NIL_TOKENS = {"-", "–", "—", "--", "nil", "Nil"}
 NOTE_RE = re.compile(r"^\d{1,2}(\.\d{1,2})?([A-Za-z]|\([a-zA-Z]+\))?[,&]?$")
@@ -868,7 +869,22 @@ def is_page_furniture(ln, rect):
     if rect.y0 + band < yc < rect.y1 - band:
         return False
     nums = [w[4] for w in ln if NUM_RE.match(w[4])]
-    return len(nums) == 1 and re.fullmatch(r"\d{1,4}", nums[0]) is not None
+    if len(nums) == 1 and re.fullmatch(r"\d{1,4}", nums[0]) is not None:
+        return True
+    text = " ".join(w[4] for w in ln)
+    pages = nums and all(re.fullmatch(r"\d{1,4}", n) and not YEAR_RE.fullmatch(n) for n in nums)
+    # section index with page ranges: "1 ‒ 46 47 ‒ 183 184 ‒ 257" (its numbers are not amounts)
+    if pages and not re.search(r"[A-Za-z]", text) and re.search(r"\d\s*[‒–—-]\s*\d", text):
+        return True
+    # navigation strip: "Corporate 02 Management 55 148 Financial 256 Notice"
+    words = re.findall(r"[A-Za-z']+", text)
+    return bool(pages and words and all(w.lower() in NAV_WORDS for w in words))
+
+
+NAV_WORDS = {"corporate", "company", "overview", "management", "review", "reviews", "governance", "statutory",
+             "report", "reports", "financial", "statements", "notice", "integrated", "annual", "strategic",
+             "value", "creation", "business", "responsibility", "sustainability", "performance", "highlights",
+             "discussion", "analysis", "and", "&", "of", "the", "board's", "directors'", "information"}
 
 
 def page_lines(doc, vp):
@@ -1002,8 +1018,10 @@ def parse_page(doc, vp, force_cols=None):
     min_label_x = None
     for ln in lines[start:]:
         text = " ".join(w[4] for w in ln)
-        if FOOTER_RE.search(text):
-            break
+        if FOOTER_RE.search(text) or SOCE_RE.search(text):
+            break  # signature block, or the next statement starting lower on the page
+        if CARRIED_RE.match(text):
+            continue  # page-break line repeating the running total: "Carried forward - Other comprehensive income"
         label_words, vals = [], [None] * len(cols)
         has_val = False
         for wi, w in enumerate(ln):
@@ -1091,6 +1109,7 @@ TITLE_RE = re.compile(r"(profit\s+(and|&)\s+loss|balance\s+sheet|cash\s+flows?|r
 
 
 def is_column_header(label):
+    label = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", label)  # "Current Year PreviousYear"
     toks = re.findall(r"[A-Za-z]+|\d+", label.lower())
     rest = [t for t in toks if t not in COLUMN_HEAD_WORDS and t not in MONTHS
             and not (t[:3] in MONTHS and len(t) <= 9) and not t.isdigit()]
