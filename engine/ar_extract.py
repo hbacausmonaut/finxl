@@ -1378,12 +1378,40 @@ def parse_statement(doc, pages):
                 vals = (r["values"] + [None] * ncols)[:ncols]
             r["values"] = vals
             rows.append(r)
+    rows = trim_cash_flow_tail(rows)
     months = {}
     for p in parts:
         for y, mm in p.get("year_months", {}).items():
             months.setdefault(y, mm)
     return {"unit": unit, "years": known, "ncols": ncols, "rows": rows, "months": months}
 
+
+CLOSING_CASH_RE = re.compile(r"cash\s*(and|&)\s*cash\s+equivalents?\b.*\b(end|closing)\b"
+                             r"|^closing\s+(cash|balance\s+of\s+cash)", re.I)
+# Tables printed under the cash flow statement that are not part of it: the Ind AS 7
+# reconciliation of liabilities arising from financing activities ("Borrowings / Opening
+# balance / Cash flows / Non-cash changes / Closing balance"), "Net debt reconciliation".
+RECON_RE = re.compile(r"^(opening|closing)\s+balance\b|reconciliation\s+(of|between|forming)\b"
+                      r"|liabilit(y|ies)\s+arising\s+from\s+financing|^net\s+debt\b"
+                      r"|^balance\s+as\s+at\b|^non[\s-]*cash\s+changes\b|^cash\s*flows?\s*(\(net\))?\s*$"
+                      r"|^movements?\s+in\s+(current\s+|non[\s-]*current\s+|short[\s-]*term\s+|long[\s-]*term\s+)?borrowings", re.I)
+
+
+def trim_cash_flow_tail(rows):
+    """
+    Drop a reconciliation table printed below the cash flow statement's closing cash line
+    (with its headings): its rows are not cash flows, and its columns (opening balance,
+    cash flows, non-cash changes, closing balance) are not years.
+    """
+    close = max((i for i, r in enumerate(rows) if r["has_val"] and CLOSING_CASH_RE.search(r["label"])), default=None)
+    if close is None:
+        return rows
+    cut = next((i for i in range(close + 1, len(rows)) if RECON_RE.search(rows[i]["label"])), None)
+    if cut is None:
+        return rows
+    while cut - 1 > close and not rows[cut - 1]["has_val"]:
+        cut -= 1  # its headings: "Borrowings", "[(liabilities) / asset]"
+    return rows[:cut]
 
 
 # ── Quality checks ────────────────────────────────────────────────────────────
