@@ -1,0 +1,158 @@
+"""
+Row building (PARSER_PLAN 1.2-1.5, agent C): wrapped labels, page furniture, tables printed
+under the cash flow, and the period-end month of an opening-balance column. Synthetic rows
+and lines only, no PDFs.
+
+Run: .venv/Scripts/python -m pytest dev/tests/test_rows.py -q
+"""
+
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "engine"))
+
+import fitz  # noqa: E402
+
+import ar_extract as ax  # noqa: E402
+
+
+def row(label, vals=None, y=0.0, x0=50.0, h=12.0):
+    vals = vals or [None, None]
+    return {"label": label, "x0": x0, "values": vals, "has_val": any(v is not None for v in vals), "y": y, "h": h}
+
+
+def labels(rows):
+    return [r["label"] for r in rows]
+
+
+# ── 1.2 wrapped labels ────────────────────────────────────────────────────────
+def test_heading_wrapped_over_two_lines_without_amounts():
+    rows = ax.merge_wrapped([row("Items that will be reclassified subsequently to", y=100),
+                             row("profit or loss", y=112),
+                             row("Exchange differences on translation", [5.0, 6.0], y=124, x0=60)])
+    assert labels(rows) == ["Items that will be reclassified subsequently to profit or loss",
+                            "Exchange differences on translation"]
+
+
+def test_heading_continued_by_bracketed_qualifier():
+    rows = ax.merge_wrapped([row("Other comprehensive income/(expense)", y=100),
+                             row("(including share of other comprehensive income of joint venture)", y=112),
+                             row("Remeasurement gains", [1.0, 2.0], y=124)])
+    assert labels(rows)[0] == ("Other comprehensive income/(expense) (including share of other "
+                               "comprehensive income of joint venture)")
+
+
+def test_amounts_centred_between_two_label_lines():
+    # "PROFIT BEFORE ... FROM CONTINUING" / amounts 6pt lower / "OPERATIONS" 12pt lower
+    rows = ax.merge_wrapped([row("PROFIT BEFORE EXCEPTIONAL ITEMS AND TAX FROM CONTINUING", y=389.1),
+                             row("", [14047.0, 14081.0], y=395.1),
+                             row("OPERATIONS", y=401.1),
+                             row("Exceptional items", [-235.0, 347.0], y=413.9, x0=65)])
+    assert labels(rows) == ["PROFIT BEFORE EXCEPTIONAL ITEMS AND TAX FROM CONTINUING OPERATIONS", "Exceptional items"]
+    assert rows[0]["values"] == [14047.0, 14081.0]
+    assert "_val_y" not in rows[0]
+
+
+def test_next_heading_is_not_a_continuation():
+    # amounts on their own line under a wrapped label, then a real heading one row-pitch further down
+    rows = ax.merge_wrapped([row("Profit before tax", y=100),
+                             row("", [10.0, 9.0], y=100.5),
+                             row("TAX EXPENSE", y=113),
+                             row("Current tax", [3.0, 2.0], y=126, x0=60)])
+    assert labels(rows) == ["Profit before tax", "TAX EXPENSE", "Current tax"]
+
+
+def test_separate_headings_stay_separate():
+    rows = ax.merge_wrapped([row("OTHER COMPREHENSIVE INCOME", y=100),
+                             row("Items that will not be reclassified to profit or loss", y=112, x0=60),
+                             row("Remeasurements", [1.0, 2.0], y=124, x0=70)])
+    assert labels(rows) == ["OTHER COMPREHENSIVE INCOME", "Items that will not be reclassified to profit or loss",
+                            "Remeasurements"]
+
+
+def test_attributable_to_list_is_not_joined():
+    rows = ax.merge_wrapped([row("Profit for the year attributable to:", y=100),
+                             row("owners of the Company", [5.0, 4.0], y=112, x0=60)])
+    assert labels(rows) == ["Profit for the year attributable to:", "owners of the Company"]
+
+
+# ── 1.3 page furniture ───────────────────────────────────────────────────────
+RECT = fitz.Rect(0, 0, 595, 842)
+
+
+def line(text, y):
+    out, x = [], 300.0
+    for t in text.split():
+        out.append((x, y - 4, x + 6 * len(t), y + 4, t))
+        x += 6 * len(t) + 4
+    return out
+
+
+def test_page_range_strip_is_furniture():
+    assert ax.is_page_furniture(line("1 ‒ 46 47 ‒ 183 184 ‒ 257 258 ‒ 439", 40), RECT)
+
+
+def test_navigation_strip_with_page_numbers_is_furniture():
+    assert ax.is_page_furniture(line("Corporate 02 Management 55 148 Financial 256 Notice", 30), RECT)
+
+
+def test_years_and_amounts_in_the_top_band_are_not_furniture():
+    assert not ax.is_page_furniture(line("Note 2025 2024", 40), RECT)
+    assert not ax.is_page_furniture(line("Other income 28 751 1,017", 40), RECT)
+    assert not ax.is_page_furniture(line("1 ‒ 46 47 ‒ 183", 400), RECT)  # mid-page: not the band
+
+
+def test_carried_forward_lines():
+    assert ax.CARRIED_RE.match("Carried forward - Other comprehensive income")
+    assert ax.CARRIED_RE.match("Brought forward")
+    assert not ax.CARRIED_RE.match("Balance brought forward from previous year")
+
+
+def test_glued_column_header():
+    assert ax.is_column_header("Current Year PreviousYear")
+
+
+# ── 1.4 rows from another table under the cash flow ───────────────────────────
+def test_cash_flow_reconciliation_tail_dropped():
+    rows = [row("Net increase in cash and cash equivalents", [1.0, 2.0]),
+            row("Cash and cash equivalents at the end of the year", [10.0, 9.0]),
+            row("Cash and cash equivalents comprise:"),
+            row("Balances with banks", [10.0, 9.0]),
+            row("Borrowings"),
+            row("[(liabilities) / asset]"),
+            row("Opening balance", [100.0, None]),
+            row("Changes from financing cash flows", [-40.0, None]),
+            row("Closing balance", [60.0, None])]
+    assert labels(ax.trim_cash_flow_tail(rows)) == labels(rows[:4])
+
+
+def test_cash_flow_without_reconciliation_untouched():
+    rows = [row("Cash and cash equivalents at the end of the year", [10.0, 9.0]),
+            row("Supplementary information:"),
+            row("Restricted cash balance", [1.0, 1.0])]
+    assert ax.trim_cash_flow_tail(rows) == rows
+
+
+def test_reconciliation_rows_without_closing_line_kept():
+    rows = [row("Opening balance", [1.0, 2.0]), row("Closing balance", [3.0, 4.0])]
+    assert ax.trim_cash_flow_tail(rows) == rows
+
+
+# ── 1.5 period header ────────────────────────────────────────────────────────
+def months_of(text):
+    toks = text.split()
+    return [m for i in range(len(toks)) for m in [ax.header_month(toks, i)] if m]
+
+
+def test_year_end_dates():
+    assert months_of("As at 31st March, 2017") == [3]
+    assert months_of("31.03.2025") == [3]
+    assert months_of("As at 31st December 2022") == [12]
+
+
+def test_opening_balance_date_is_the_previous_year_end():
+    assert months_of("As at 1st April, 2015") == [3]   # RELIANCE FY2017: "Apr 2015" in the header
+    assert months_of("April 1, 2015") == [3]
+    assert months_of("01.04.2015") == [3]
+    assert months_of("As at 1st January 2016") == [12]

@@ -986,15 +986,8 @@ def parse_page(doc, vp, force_cols=None):
         if re.search(r"balance\s+sheet|profit\s+(and|&)\s+loss|cash\s+flow|statement\s+of", lt, re.I):
             continue
         for wi, w in enumerate(ln):
-            dm = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](?:19|20)\d{2}", w[4])
-            mm = MONTHS.get(w[4].lower().strip(".,")[:3]) if not dm else int(dm.group(2))
-            if mm and 1 <= mm <= 12:
-                # an opening-balance date ("As at 1st April, 2015", "April 1, 2015", "01.04.2015": the
-                # Ind AS transition column) is the day after the year-end: the period ended the month before
-                near = [ln[k][4] for k in (wi - 1, wi + 1) if 0 <= k < len(ln)]
-                day1 = dm.group(1) in ("1", "01") if dm else any(re.fullmatch(r"0?1(st)?[,.]?", t, re.I) for t in near)
-                if day1:
-                    mm = 12 if mm == 1 else mm - 1
+            mm = header_month([x[4] for x in ln], wi)
+            if mm:
                 month_marks.append((w[2], mm))
     months = [None] * len(cols)
     for ci, cx in enumerate(cols):
@@ -1095,6 +1088,22 @@ def parse_page(doc, vp, force_cols=None):
         "rows": rows,
         "header_text": header_text,
     }
+
+
+def header_month(tokens, i):
+    """
+    Period-end month (1-12) given by header token i ("March", "31.03.2025"), else None.
+    An opening-balance date ("As at 1st April, 2015", "April 1, 2015", "01.04.2015": the Ind AS
+    transition column) is the day after a year-end: that period ended the month before.
+    """
+    t = tokens[i]
+    dm = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](?:19|20)\d{2}", t)
+    mm = int(dm.group(2)) if dm else MONTHS.get(t.lower().strip(".,")[:3])
+    if not mm or not 1 <= mm <= 12:
+        return None
+    near = [tokens[k] for k in (i - 1, i + 1) if 0 <= k < len(tokens)]
+    day1 = dm.group(1) in ("1", "01") if dm else any(re.fullmatch(r"0?1(st)?[,.]?", x, re.I) for x in near)
+    return (12 if mm == 1 else mm - 1) if day1 else mm
 
 
 # Column-header lines kept as rows: "Schedule No. (Current Year) (Previous Year)",
