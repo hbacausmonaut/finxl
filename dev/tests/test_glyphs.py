@@ -69,6 +69,14 @@ def test_superscripts_are_not_numbers():
 
 def test_nfkc():
     assert ar_extract.norm_text("Ｔｏｔａｌ income") == "Total income"
+    # a spacing accent stays one character (NFKC alone gives " " + a combining tilde)
+    assert ar_extract.norm_text("(˜14%") == "(˜14%"
+
+
+def test_space_after_ascii_ligature():
+    assert ar_extract.norm_text("Net foreign exchange diff erence") == "Net foreign exchange difference"
+    # both halves are words: leave it
+    assert ar_extract.norm_text("Bad debts written off erroneously") == "Bad debts written off erroneously"
 
 
 def test_shift_ligatures_kept():
@@ -88,6 +96,9 @@ def test_shift_ligatures_kept():
     ("Earnings per share (EPS) of R 2 each", "Earnings per share (EPS) of ₹ 2 each"),
     ("Basic earnings per equity share (R)", "Basic earnings per equity share (₹)"),
     ("Basic (C)", "Basic (₹)"),
+    # ₹ drawn as an odd code point (HCLTECH FY2020)
+    ("Basic (in ൘)", "Basic (in ₹)"),
+    ("Earnings per equity share of ൘ 2 each", "Earnings per equity share of ₹ 2 each"),
 ])
 def test_rupee(raw, fixed):
     assert ar_extract.rupee_glyphs(raw) == fixed

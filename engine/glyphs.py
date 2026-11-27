@@ -184,15 +184,41 @@ def repair(t):
         # 3. footnote marks
         t = "".join(c for c in t if not _is_mark(c))
         # 4. NFKC
-        t = unicodedata.normalize("NFKC", t)
+        t = _nfkc(t)
     # 5. wrong ASCII ligature: the old fixed rule ("Proflt", "flnancial"), then the dictionary
     t = re.sub(r"(?<=[A-Za-z])fl(?=[nctxsrd])|\bfl(?=[nr][a-z])", "fi", t)
-    return _swap_ascii(t)
+    t = _swap_ascii(t)
+    # 6. a space after an ASCII ligature: "diff erence" (only when the join alone is a word)
+    return _join_after_ligature(t)
+
+
+def _spacing_accent(c):
+    # "˜", "¨", "´": NFKC turns them into a space + combining mark
+    return ord(c) > 126 and not unicodedata.category(c).startswith("Z") and unicodedata.normalize("NFKC", c)[:1] == " "
+
+
+def _nfkc(t):
+    """NFKC, leaving spacing accents as they are."""
+    if not any(_spacing_accent(c) for c in t):
+        return unicodedata.normalize("NFKC", t)
+    parts = re.split(r"(\S)", t)
+    return "".join(p if len(p) == 1 and _spacing_accent(p) else unicodedata.normalize("NFKC", p) for p in parts)
+
+
+def _join_after_ligature(t):
+    def fix(m):
+        a, b = m.group(1), m.group(2)
+        if _known(a) or _known(b) or not _known(a + b):
+            return m.group(0)
+        return a + b
+    return re.sub(r"\b([A-Za-z]*(?:fi|fl|ff))\s([a-z]{2,})\b", fix, t)
 
 
 # ── Rupee sign ────────────────────────────────────────────────────────────────
 _RUPEE_LETTERS = "`HJDKCIRL"  # letters seen as a bare "(X)" rupee on EPS lines
 _EPS_RE = re.compile(r"per\s+(equity\s+)?share|^(basic|diluted)\b|\beps\b|face\s+value", re.I)
+# a letter, "`", or a lone odd glyph (some fonts draw ₹ as "൘" or "৷")
+_RUPEE_SIGN = r"(?:[A-Z`]|[^\x00-\x7e₹é’‘“”–—\s])"
 _AMOUNT_AFTER = r"(?=\d+(\.\d+)?\s*(/\s*-?)?(\s*(per|each)\b|\s*\)|\s*$))"
 
 
@@ -202,14 +228,14 @@ def rupee(label):
     "Face value G 2 each", "(of I 5 each)", "per share C 1)", "face value of H2/- each",
     "Basic earnings per equity share (R)".
     """
-    label = re.sub(r"\(\s*in\s+[A-Z`]\s*\)", "(in ₹)", label)
+    label = re.sub(r"(?i:\(\s*in\s+)" + _RUPEE_SIGN + r"\s*\)", "(in ₹)", label)
     eps = _EPS_RE.search(label)
     if eps:
         # "Basic (C)", "Basic and Diluted earnings per share (I)": a bare letter in brackets
-        label = re.sub(rf"\(\s*[{_RUPEE_LETTERS}]\s*\)", "(₹)", label)
-        # "Face value G 2 each", "of face value of L 2 each", "Face value: E 5 each"
-        label = re.sub(r"(?i:(?<=\bvalue)|(?<=\bvalue:)|(?<=\bof)|(?<=@))(\s*)[A-Z`]\s?" + _AMOUNT_AFTER,
-                       r"\1₹ ", label, flags=re.I)
+        label = re.sub(rf"\(\s*(?:[{_RUPEE_LETTERS}]|[^\x00-\x7e₹é’‘“”–—\s])\s*\)", "(₹)", label)
+        # "Face value G 2 each", "of face value of L 2 each", "Face value: E 5 each", "of ൘ 2 each"
+        label = re.sub(r"(?i:(?<=\bvalue)|(?<=\bvalue:)|(?<=\bof)|(?<=@))(\s*)" + _RUPEE_SIGN + r"\s?" + _AMOUNT_AFTER,
+                       r"\1₹ ", label)
     # the letters that are a rupee anywhere: "Face value J 1", "(of I 5 each)", "per share C 1)"
     label = re.sub(r"(?<![A-Za-z])[`HJDKCI]\s?(?=\d+(\.\d+)?(/-)?(\s+(per|each)\b|\s*\)|\s+each|$|\s*/-))", "₹ ", label)
     return label.replace("`", "₹")
