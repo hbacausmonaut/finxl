@@ -71,6 +71,9 @@ export const rowKey = (c: Pick<CellRef, "scope" | "sheet" | "row">) => `${c.scop
 /** quality.py status: confirmed by the report's own totals, a total that doesn't add up, or not covered. */
 export type CellStatus = "ok" | "fail" | null
 
+/** tieouts.py cell status: proved (a total, a tie-out or two reports), one source only, or a conflict / unit unclear. */
+export type Proof = "green" | "amber" | "red"
+
 /** What a total was checked against in its report (quality.py footing). */
 export interface Group {
   ok: boolean
@@ -132,6 +135,9 @@ export interface ScopeBook {
   /** Figures as extracted (₹ crore; per-share rows in ₹): sheet → row → fy. */
   values: Grid<number>
   status: Grid<CellStatus>
+  /** Phase 3 status of each figure, and why (absent for runs made before it existed). */
+  proof: Grid<Proof>
+  proofWhy: Grid<string>
   groups: Grid<Group>
   /** The annual report each figure was taken from. */
   src: Grid<FiscalYear>

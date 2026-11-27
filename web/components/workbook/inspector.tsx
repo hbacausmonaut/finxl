@@ -23,6 +23,7 @@ import { parentOf } from "@/lib/compute"
 import { SHORT_TITLE } from "@/lib/adapter"
 import { cellKey, type CellRef, type Issue } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { PROOF_TEXT } from "@/components/workbook/statement-table"
 
 /** The panel beside the table: where a figure came from, or what needs a look. */
 export function Inspector() {
@@ -59,6 +60,7 @@ function Source({ cell }: { cell: CellRef }) {
   const status = view.status[row.id]?.[cell.fy]
   const restated = book.restatements[key]
   const edited = review.edits[key] !== undefined
+  const proof = value === undefined ? undefined : book.proof[cell.sheet]?.[row.id]?.[cell.fy]
   const second = book.secondReadings.find((s) => cellKey(s.cell) === key)
   const eps = issues.find((i) => i.kind === "eps" && cellKey(i.cell) === key)
   const reportFy = sourceReport(cell.fy, cell.sheet, cell.row)
@@ -88,6 +90,11 @@ function Source({ cell }: { cell: CellRef }) {
           <StatusChip status={status} covered={Boolean(parentOf(view, row.id, cell.fy)) || Boolean(view.groups[row.id]?.[cell.fy])} />
           {edited && <Chip tone="accent">Corrected by you</Chip>}
           {restated && <Chip>Restated</Chip>}
+          {proof && !edited && (
+            <Chip tone={PROOF_TONE[proof]} className="h-auto min-h-6 py-0.5 whitespace-normal">
+              {PROOF_TEXT[proof][0].toUpperCase() + PROOF_TEXT[proof].slice(1)}: {book.proofWhy[cell.sheet]?.[row.id]?.[cell.fy]}
+            </Chip>
+          )}
         </div>
       </header>
 
@@ -179,6 +186,8 @@ function Source({ cell }: { cell: CellRef }) {
     </div>
   )
 }
+
+const PROOF_TONE = { green: "good", amber: "warn", red: "bad" } as const
 
 function StatusChip({ status, covered }: { status: "ok" | "fail" | null | undefined; covered: boolean }) {
   if (status === "ok")

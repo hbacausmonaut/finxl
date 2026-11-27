@@ -7,8 +7,12 @@ import { useWb } from "@/components/workbook/context"
 import { commonBase, transform, type ViewMode } from "@/lib/compute"
 import { formatAmount, formatPct, formatPerShare, UNITS } from "@/lib/format"
 import { fyLabel } from "@/lib/fy"
-import { cellKey, type CellRef, type StatementKind } from "@/lib/types"
+import { cellKey, type CellRef, type Proof, type StatementKind } from "@/lib/types"
 import { cn } from "@/lib/utils"
+
+/** tieouts.py cell status, drawn as a thin bar at the left edge of each figure. */
+const PROOF_BAR: Record<Proof, string> = { green: "bg-good/70", amber: "bg-warn/70", red: "bg-bad" }
+export const PROOF_TEXT: Record<Proof, string> = { green: "proved", amber: "one source only", red: "conflict" }
 
 /**
  * One statement, every year side by side.
@@ -154,8 +158,10 @@ export function StatementTable({
                   const status = view.status[row.id]?.[fy]
                   const restated = book.restatements[key]
                   const edited = review.edits[key] !== undefined
+                  // Phase 3 status (tieouts.py); a figure the reader changed is no longer the one that was checked
+                  const proof = edited || value === undefined ? undefined : book.proof[sheet]?.[row.id]?.[fy]
                   const isSel = selected !== null && cellKey(selected) === key
-                  const label = `${row.label}, ${fyLabel(fy)}: ${text || "blank"}${status === "fail" ? ", total does not add up" : status === "ok" ? ", confirmed" : ""}${restated ? ", restated" : ""}${edited ? ", edited" : ""}`
+                  const label = `${row.label}, ${fyLabel(fy)}: ${text || "blank"}${status === "fail" ? ", total does not add up" : status === "ok" ? ", confirmed" : ""}${restated ? ", restated" : ""}${edited ? ", edited" : ""}${proof ? `, ${PROOF_TEXT[proof]}` : ""}`
                   return (
                     <td key={fy} role="gridcell" className={cn("border-b p-0", total && "border-t border-t-line-2")}>
                       <button
@@ -165,6 +171,7 @@ export function StatementTable({
                         data-cell={key}
                         tabIndex={focus.r === r && focus.c === c ? 0 : -1}
                         aria-label={label}
+                        title={proof ? `${PROOF_TEXT[proof]}: ${book.proofWhy[sheet]?.[row.id]?.[fy] ?? ""}` : undefined}
                         aria-pressed={isSel}
                         onFocus={() => {
                           setFocus({ r, c })
@@ -185,6 +192,7 @@ export function StatementTable({
                         {settings.showTicks && status === "ok" && mode === "values" && (
                           <CheckIcon weight="bold" aria-hidden className="absolute top-1/2 left-1.5 size-2.5 -translate-y-1/2 text-good" />
                         )}
+                        {proof && <span aria-hidden className={cn("absolute inset-y-1.5 left-0 w-[3px] rounded-r-sm", PROOF_BAR[proof])} />}
                         {status === "fail" && <WarningIcon weight="fill" aria-hidden className="absolute top-1/2 left-1.5 size-3 -translate-y-1/2 text-warn-ink" />}
                         {text}
                         {restated && (
