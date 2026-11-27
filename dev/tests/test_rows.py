@@ -156,3 +156,19 @@ def test_opening_balance_date_is_the_previous_year_end():
     assert months_of("April 1, 2015") == [3]
     assert months_of("01.04.2015") == [3]
     assert months_of("As at 1st January 2016") == [12]
+
+
+def test_pl_page_after_balance_sheet_dropped():
+    rows = [row("Total assets", [100.0, 90.0]),
+            row("Total equity and liabilities", [100.0, 90.0]),
+            row("Revenue"), row("Revenue from operations", [50.0, None]),
+            row("Other income", [1.0, None]), row("Total income", [51.0, None])]
+    assert labels(ax.trim_after_balance_sheet(rows)) == ["Total assets", "Total equity and liabilities"]
+
+
+def test_liabilities_first_balance_sheet_kept():
+    rows = [row("Total equity and liabilities", [100.0, 90.0]),
+            row("Assets"), row("Non-current assets"), row("Property, plant and equipment", [40.0, 30.0]),
+            row("Other financial assets", [1.0, 1.0]), row("Total assets", [100.0, 90.0]),
+            row("Other income", [2.0, 1.0])]
+    assert ax.trim_after_balance_sheet(rows) == rows

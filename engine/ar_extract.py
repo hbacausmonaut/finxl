@@ -1412,7 +1412,7 @@ def parse_statement(doc, pages):
                 vals = (r["values"] + [None] * ncols)[:ncols]
             r["values"] = vals
             rows.append(r)
-    rows = trim_cash_flow_tail(rows)
+    rows = trim_cash_flow_tail(trim_after_balance_sheet(rows))
     months = {}
     for p in parts:
         for y, mm in p.get("year_months", {}).items():
@@ -1429,6 +1429,28 @@ RECON_RE = re.compile(r"^(opening|closing)\s+balance\b|reconciliation\s+(of|betw
                       r"|liabilit(y|ies)\s+arising\s+from\s+financing|^net\s+debt\b"
                       r"|^balance\s+as\s+at\b|^non[\s-]*cash\s+changes\b|^cash\s*flows?\s*(\(net\))?\s*$"
                       r"|^movements?\s+in\s+(current\s+|non[\s-]*current\s+|short[\s-]*term\s+|long[\s-]*term\s+)?borrowings", re.I)
+
+
+BS_END_RE = re.compile(r"^total\s+(equity\s+(and|&)\s+liabilit\w*|liabilit\w*\s+(and|&)\s+equity)\b", re.I)
+PL_WORDS_RE = re.compile(r"^(revenue\s+from\s+operations|other\s+income|total\s+income|expenses|total\s+expenses"
+                         r"|cost\s+of\s+materials\s+consumed|employee\s+benefits?\s+expenses?|finance\s+costs"
+                         r"|profit\s+(\(loss\)\s+)?before\s+(exceptional|tax)|tax\s+expenses?|current\s+tax"
+                         r"|earnings\s+per\s+(equity\s+)?share)\b", re.I)
+
+
+def trim_after_balance_sheet(rows):
+    """
+    A balance sheet ends at "Total equity and liabilities". When the page after it is another
+    statement whose heading could not be read (taken as a continuation page), its lines follow
+    the grand total: P&L lines ("Revenue from operations", "Total income", "Expenses", ...) after
+    it are not balance-sheet rows. Decided by the P&L vocabulary: at least 2 of the first 5 rows
+    after the grand total (liabilities-first layouts continue with "Assets" there, and stay).
+    """
+    end = max((i for i, r in enumerate(rows) if r["has_val"] and BS_END_RE.search(r["label"])), default=None)
+    if end is None:
+        return rows
+    hits = sum(1 for r in rows[end + 1:end + 6] if PL_WORDS_RE.search(r["label"]))
+    return rows[:end + 1] if hits >= 2 else rows
 
 
 def trim_cash_flow_tail(rows):
