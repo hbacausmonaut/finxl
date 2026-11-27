@@ -281,6 +281,43 @@ def split_pairs(rows, years):
     return pairs
 
 
+SUSPECT_RATIO = 0.8
+PAIRS_FILE = os.path.join(HERE, "sets", "score_pairs.json")
+_pairs = None
+
+
+def mined_pairs():
+    """Frozen copy of the first mined synonym pairs (N50, 2026-11-26), so split_suspect_pct stays comparable."""
+    global _pairs
+    if _pairs is None:
+        _pairs = set()
+        if os.path.exists(PAIRS_FILE):
+            with open(PAIRS_FILE, encoding="utf-8") as f:
+                _pairs = {(p[0], *sorted(p[1:])) for p in json.load(f)["pairs"]}
+    return _pairs
+
+
+def split_partner(kind, row, ys, cover, items):
+    """
+    A short-lived row is a split suspect (chat review 2026-11-26) when another row of the statement, with a
+    similar label or a mined synonym pair, fills at least one of its missing years and shares none of its years.
+    Otherwise it is a genuinely short-lived line (partial).
+    """
+    import finxl
+    na = finxl.norm_label(row["label"])
+    missing = cover - ys
+    for other, oys in items:
+        if other is row or oys & ys or not oys & missing:
+            continue
+        nb = finxl.norm_label(other["label"])
+        if not na or not nb or finxl.opposed(na, nb):
+            continue
+        if na == nb or (kind, *sorted((na, nb))) in mined_pairs() \
+                or difflib.SequenceMatcher(None, na, nb).ratio() >= SUSPECT_RATIO:
+            return other["label"]
+    return None
+
+
 def gold_splits(snap):
     """GOLD: gold line items whose two years (gold year, year before) sit on different rows."""
     import finxl
@@ -354,13 +391,14 @@ def score_company(snap, ext):
             res["split_rows"].append({"statement": kind, "a": rows[i]["label"], "b": rows[j]["label"]})
         for i in junk_rows(rows, rng):
             res["junk_rows"].append({"statement": kind, "label": rows[i]["label"], "why": rows[i].get("junk") or "empty"})
-        for r in rows:
-            ys = {y for y in _vals(r["values"]) if y in cover}
-            if r["is_header"] or not ys:
-                continue
+        items = [(r, {y for y in _vals(r["values"]) if y in cover}) for r in rows if not r["is_header"]]
+        items = [(r, ys) for r, ys in items if ys]
+        for r, ys in items:
             res["rows"] += 1
             if len(ys) < len(cover) / 2:
-                res["sparse_rows"].append({"statement": kind, "label": r["label"], "years": len(ys), "of": len(cover)})
+                sus = split_partner(kind, r, ys, cover, items)
+                res["sparse_rows"].append({"statement": kind, "label": r["label"], "years": len(ys), "of": len(cover),
+                                           "split_suspect": sus})
     # confirmed_pct (in-range consolidated statements)
     qs = [s["quality"] for s in snap.get("sources", []) if s["scope"] == SCOPE and s.get("quality") and s["fy"] in rng]
     res["cells"] = sum(q.get("cells", 0) for q in qs)
@@ -383,6 +421,11 @@ def aggregate(results, gold_result=None):
         "split_rows": sum(len(r["split_rows"]) for r in ok),
         "junk_rows": sum(len(r["junk_rows"]) for r in ok),
         "empty_rows_pct": round(100 * sum(len(r["sparse_rows"]) for r in ok) / rows, 1) if rows else None,
+        # empty_rows_pct = split_suspect_pct + partial_rows_pct; only split suspects are a target
+        "split_suspect_pct": round(100 * sum(1 for r in ok for s in r["sparse_rows"] if s.get("split_suspect")) / rows, 1)
+        if rows else None,
+        "partial_rows_pct": round(100 * sum(1 for r in ok for s in r["sparse_rows"] if not s.get("split_suspect")) / rows, 1)
+        if rows else None,
         "confirmed_pct": round(100 * sum(r["confirmed"] for r in ok) / cells, 1) if cells else None,
         "green_pct": None,
     }
@@ -407,7 +450,8 @@ def aggregate(results, gold_result=None):
 
 def print_scores(set_name, agg):
     print(f"\n=== {set_name}: {agg['companies']} companies ({len(agg['errors'])} errors{': ' + ', '.join(agg['errors']) if agg['errors'] else ''}) ===")
-    for k in ("headline_fill", "scale_errors", "split_rows", "junk_rows", "empty_rows_pct", "confirmed_pct", "green_pct"):
+    for k in ("headline_fill", "scale_errors", "split_rows", "junk_rows", "empty_rows_pct", "split_suspect_pct",
+              "partial_rows_pct", "confirmed_pct", "green_pct"):
         print(f"  {k:16} {agg[k]}" + (f"  (of {agg['scale_checked']} checked)" if k == "scale_errors" else ""))
     if "gold_split_items" in agg:
         print(f"  {'gold split items':16} {agg['gold_split_items']} of {agg['gold_items_checked']}")
@@ -434,6 +478,10 @@ def main():
     if opt("--years"):
         a, b = (int(x) for x in opt("--years").split("-"))
         companies = [{**c, "years": (a, b)} for c in companies]
+    if opt("--snapshots"):  # score saved snapshots from another folder (e.g. the baseline copy); implies --score-only
+        global SNAP_ROOT
+        SNAP_ROOT = os.path.abspath(opt("--snapshots"))
+        args.append("--score-only")
     os.makedirs(os.path.join(SNAP_ROOT, set_name), exist_ok=True)
 
     if "--download-only" in args:

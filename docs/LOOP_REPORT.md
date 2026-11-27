@@ -4,6 +4,21 @@
 
 ---
 
+### Item 8 setup and C1.4 score split: 2026-11-27 (LEAD)
+**Multi-agent run started** (CHAT_HANDOFF item 8). `loop/integration` cut from the C1.3 WIP commit `e40aedf`. Agents in their own worktrees, from `loop/integration`: A units (`a-units`, medium), B symbols (`b-glyphs`, medium), C rows (`c-rows`, high), D tagging (`d-tagging`, high), E cross-checks (`e-tieouts`, medium); all Opus.
+Scoreboard plumbing (`56c597f`): Screener pages and NSE/Screener reference revenue are cached once in `~/DocFetcherData/_scoreboard/` for all worktrees (seeded with the 125 baseline reference files); `--download-only`; `<SET>_latest.json` is written only with `--save-latest` (LEAD). GOLD on `loop/integration` (with the WIP scale guard) = baseline exactly, gold PASS.
+Usage at start: 5h 18% · 7d 67% (caps lifted; weekly reset 2026-11-28 ~14:30 IST).
+
+**`empty_rows_pct` split** (chat review 2026-11-26), recomputed on the saved baseline snapshots. A short-lived row (values in under half the covered years) is a **split suspect** when another row of the statement with a similar label (difflib ≥ 0.8) or a mined synonym pair fills at least one of its missing years and shares none of its years; otherwise it is **partial** (a genuinely short-lived line). The mined pairs used are frozen in `dev/tests/sets/score_pairs.json` (the 2,562 N50 pairs of 2026-11-26), so the score stays comparable.
+
+| Set | empty_rows_pct | split_suspect_pct (target) | partial_rows_pct |
+|---|---|---|---|
+| GOLD | 6.3 | 0.2 | 6.2 |
+| N50 | 31.6 | 6.3 | 25.4 |
+| REG | 31.5 | 5.8 | 25.7 |
+
+A sample of 25 N50 "partial" rows: mostly real one-off lines (divestment proceeds, hedge reserves, one-off tax adjustments, demerger lines), most of them in the cash flow (CF 1,239, P&L 465, BS 241). A few are wording splits whose pairs weren't mined yet ("Total tax expense", "(2) Diluted", "Trade payables" seen in one year only); tags (Phase 2) should move those, so `partial_rows_pct` may also fall.
+
 ### Chunk C1.3 (WIP): 2026-11-27: units and scale guard (started single-agent; continues as agent A, item 8)
 Commit: WIP on `main` (see git log), base of `loop/integration`.
 What changed so far:
