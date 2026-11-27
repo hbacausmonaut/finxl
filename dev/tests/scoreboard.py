@@ -15,7 +15,11 @@ Usage (from the repository root, with .venv):
 
 Sets: N50, N100, HOLDOUT (dev/tests/sets/*.json), REG (dev/tests/companies.json), GOLD (dev/tests/gold).
 Snapshots: dev/test_output/scoreboard/<SET>/<TICKER>.json (not committed).
-Results:   dev/tests/results/scoreboard/<SET>_latest.json and a dated copy (with --tag in the name).
+    python dev/tests/scoreboard.py N100 --download-only          download a set's PDFs only, no parsing
+    python dev/tests/scoreboard.py N50 --save-latest            also update <SET>_latest.json (LEAD only)
+Results:   a dated copy dev/tests/results/scoreboard/<SET>_<date>[_tag].json; <SET>_latest.json (the committed
+           reference) only with --save-latest. Screener pages and reference revenue are cached under
+           <DocFetcherData>/_scoreboard/ and shared by all git worktrees.
 
 Scores (per set):
   headline_fill   % of (company, year) cells filled, over the 13 Summary metrics. Years a company has
@@ -57,6 +61,11 @@ HEADLINE = ["Revenue from operations", "Total income", "Total expenses", "Financ
             "Depreciation & amortisation", "Profit before tax", "Net profit", "Basic EPS (₹)",
             "Total equity", "Total assets", "Cash from operations", "Cash from investing", "Cash from financing"]
 REPORTS_RE = re.compile(r": \d+ annual report\(s\): ([\d, ]+)$")
+# Shared across git worktrees (item 8: several agents test at once): the Screener company page and the
+# NSE/Screener reference revenue are fetched once per company, not once per agent and run.
+SHARED = os.path.join(os.environ.get("DOCFETCHER_CACHE", os.path.join(os.path.expanduser("~"), "DocFetcherData")),
+                      "_scoreboard")
+SCREENER_MAX_AGE = 3 * 86400
 
 
 # ── Sets ─────────────────────────────────────────────────────────────────────
@@ -107,11 +116,42 @@ def external_revenue(ticker):
     return out
 
 
+def _shared(kind, ticker, ext):
+    d = os.path.join(SHARED, kind)
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, ticker.replace("&", "_") + ext)
+
+
+def use_screener_cache():
+    """Serve fetchdocs.fetch_screener_page from the shared disk cache (refetched after 3 days)."""
+    import fetchdocs
+    if getattr(fetchdocs.fetch_screener_page, "_cached", False):
+        return
+    orig = fetchdocs.fetch_screener_page
+
+    def cached(ticker):
+        p = _shared("screener", ticker.upper().strip(), ".json")
+        if os.path.exists(p) and time.time() - os.path.getmtime(p) < SCREENER_MAX_AGE:
+            with open(p, encoding="utf-8") as f:
+                c = json.load(f)
+            return c["html"], c["url"]
+        html, url = orig(ticker)
+        if html:
+            tmp = p + f".{os.getpid()}.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"html": html, "url": url}, f)
+            os.replace(tmp, p)
+        return html, url
+    cached._cached = True
+    fetchdocs.fetch_screener_page = cached
+
+
 THROTTLE_WAITS = (60, 180, 420)  # Screener refuses bursts of lookups for a while ("Could not find ...")
 
 
 def run_one(set_name, ticker, years, refresh_external=False):
     import finxl
+    use_screener_cache()
     lines, t0 = [], time.time()
     snap = {"ticker": ticker, "set": set_name, "years_range": list(years), "run_at": time.strftime("%Y-%m-%d %H:%M")}
     try:
@@ -138,10 +178,16 @@ def run_one(set_name, ticker, years, refresh_external=False):
     snap["report_years"] = [int(y) for y in m.group(1).split(",")] if m else []
     snap["log_tail"] = lines[-30:]
     ext_file = snap_path(set_name, ticker).replace(".json", ".ext.json")
+    shared_ext = _shared("ext", ticker, ".ext.json")
+    if not refresh_external and not (os.path.exists(ext_file) and _ext_ok(ext_file)) \
+            and os.path.exists(shared_ext) and _ext_ok(shared_ext):
+        with open(shared_ext, encoding="utf-8") as f, open(ext_file, "w", encoding="utf-8") as g:
+            g.write(f.read())
     if refresh_external or not os.path.exists(ext_file) or not _ext_ok(ext_file):
         ext = external_revenue(ticker)
-        with open(ext_file, "w", encoding="utf-8") as f:
-            json.dump(ext, f, indent=1)
+        for path in (ext_file, shared_ext):
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(ext, f, indent=1)
     snap["seconds"] = round(time.time() - t0)
     with open(snap_path(set_name, ticker), "w", encoding="utf-8") as f:
         json.dump(snap, f, indent=1, ensure_ascii=False)
@@ -390,6 +436,9 @@ def main():
         companies = [{**c, "years": (a, b)} for c in companies]
     os.makedirs(os.path.join(SNAP_ROOT, set_name), exist_ok=True)
 
+    if "--download-only" in args:
+        download_set(companies)
+        return
     if "--score-only" not in args:
         workers = int(opt("--workers", 3))
         todo = companies if "--rerun" in args else [c for c in companies if not done_ok(set_name, c["ticker"], c["years"])]
@@ -426,10 +475,40 @@ def main():
     out = {"set": set_name, "at": time.strftime("%Y-%m-%d %H:%M"), "scores": agg,
            "companies": {r["ticker"]: r for r in results}}
     tag = f"_{opt('--tag')}" if opt("--tag") else ""
-    for name in (f"{set_name}_latest.json", f"{set_name}_{time.strftime('%Y%m%d_%H%M')}{tag}.json"):
+    # <SET>_latest.json is the committed reference: only the LEAD updates it (--save-latest)
+    names = [f"{set_name}_{time.strftime('%Y%m%d_%H%M')}{tag}.json"]
+    if "--save-latest" in args:
+        names.insert(0, f"{set_name}_latest.json")
+    for name in names:
         with open(os.path.join(RESULTS, name), "w", encoding="utf-8") as f:
             json.dump(out, f, indent=1, ensure_ascii=False, default=str)
-    print(f"\nSaved {os.path.join(RESULTS, set_name + '_latest.json')}")
+    print(f"\nSaved {', '.join(os.path.join(RESULTS, n) for n in names)}")
+
+
+def download_set(companies):
+    """--download-only: fetch a set's report PDFs into the shared cache, no parsing."""
+    import finxl
+    use_screener_cache()
+    for c in companies:
+        t, (lo, hi) = c["ticker"], c["years"]
+        reports = []
+        for wait in THROTTLE_WAITS + (None,):
+            try:
+                _, _, reports = finxl.list_reports(t)
+                break
+            except RuntimeError as e:
+                if wait is None or "Could not find" not in str(e):
+                    print(f"  {t:12} ERROR {e}", flush=True)
+                    break
+                time.sleep(wait)
+        got = 0
+        for r in reports:
+            if lo <= r["year"] <= hi:
+                try:
+                    got += bool(finxl.download_report(r, os.path.join(finxl.CACHE_DIR, t, "AnnualReports")))
+                except Exception as e:
+                    print(f"  {t:12} FY{r['year']} download failed ({e})", flush=True)
+        print(f"  {t:12} {got} report(s)", flush=True)
 
 
 if __name__ == "__main__":
