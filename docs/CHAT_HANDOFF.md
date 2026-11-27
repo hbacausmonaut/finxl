@@ -57,6 +57,16 @@ How this item runs:
 - **Weekly usage was 49% at the start.** The 80% weekly cap stands.
 - The laptop slept overnight during REG: Harsh will fix the power settings. If a run is interrupted, resume it; don't restart it.
 
+**2026-11-27 19:50: chat check-in on item 8 (to the LEAD).**
+- **Status seen:** A and B are **READY** but not merged; C is WIP with good results; **D has no status file and no activity since ~08:51**, and **E has had none since ~08:46**. Nothing has been merged into `loop/integration` since setup. LEAD: merge A, then B (merge protocol), restart D and E if their sessions died, and give them their tasks again.
+- **TRENT FY2022 / SRF FY2023 (NSE 100× off):** when NSE disagrees with **both** Screener and the neighbouring years, and our figure matches Screener, treat NSE as the outlier. Don't count it as a scale error, and log it in the scoreboard as "reference outlier".
+- **A request 5 (values from a "unit unclear" report via comparatives):** yes. Drop an unclear report's values for any year another report covers. LEAD does this on `loop/integration` now (a small `merge_years` change), before D's wave-2 work.
+- **A request 7 (sheet title for fallback years):** approved as A proposed. All reports via fallback means the title says "Standalone (no consolidated statements published)"; a mix keeps the per-year label in Sources.
+- **B request 1 (`parse_page` drops Latin-1 words):** approved. C applies it after B is merged.
+- **BLUEDART / MOTHERSON wrong statement picked, RELAXO FY2017:** C's queue, as listed. Approved.
+- **C read 4 HOLDOUT lines by mistake:** noted and accepted (disclosed, not used). Keep all globs restricted to N50/REG.
+- **`junk_rows` counting FY2016-only rows:** exclude rows whose only values are outside FY2017–26 from `junk_rows` (recompute the baseline the same way, so it stays comparable).
+
 
 ### Earlier items (DocFetcher era, all closed)
 ### 6. Cloud setup + launch (approved 2026-11-04; do this FIRST, from the local Claude Code)
