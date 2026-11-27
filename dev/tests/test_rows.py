@@ -200,3 +200,14 @@ def test_page_title_is_not_joined():
 def test_policy_line():
     assert ax.POLICY_RE.match("Summary of significant accounting policies (Note 1)")
     assert ax.POLICY_RE.match("Material accounting policies")
+
+
+def test_reconciliation_header_with_interleaved_words():
+    rows = [row("Cash and cash equivalents at the end of the year", [10.0, 9.0]),
+            row("Cash on hand", [1.0, 1.0]),
+            row("Opening Cash flows Non cash Closing"),
+            row("balance changes balance"),
+            row("Non-current borrowings", [5.0, 4.0])]
+    assert labels(ax.trim_cash_flow_tail(rows)) == labels(rows[:2])
+    rows[2] = row("Movement in financial liabilities Non current Current Finance lease")
+    assert labels(ax.trim_cash_flow_tail(rows)) == labels(rows[:2])
