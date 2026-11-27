@@ -110,6 +110,9 @@ def download_report(item, folder):
 
 
 # ── 3-4. Extraction for one report ────────────────────────────────────────────
+STANDALONE_FALLBACK = "Standalone (no consolidated statements published)"
+
+
 def extract_report(path, fy, scopes, ai=None, log=_noop):
     """
     Returns {(scope, kind): {"parsed", "pages", "method", "check"}} for one PDF.
@@ -122,10 +125,16 @@ def extract_report(path, fy, scopes, ai=None, log=_noop):
     kinds = ("pl", "bs", "cf") + (("ra",) if any(k[1] == "ra" for k in loc) else ())
     prose = quality.prose_words(doc, {vp[0] for pages in loc.values() for vp in pages})
     for scope in scopes:
+        # a report with no consolidated statements at all (no subsidiaries that year): a consolidated
+        # run uses its standalone statements, labelled as such (approved by chat 2026-11-26)
+        fallback = scope == "consolidated" and not any(k[0] == scope for k in loc) \
+            and any(k[0] == "standalone" for k in loc)
+        if fallback:
+            log(f"    FY{fy}: no consolidated statements published; using the standalone statements")
         for kind in kinds:
-            pages = loc.get((scope, kind))
+            pages = loc.get(("standalone" if fallback else scope, kind))
             if not pages:
-                if not any(k[0] == scope for k in loc):
+                if not fallback and not any(k[0] == scope for k in loc):
                     # e.g. no subsidiaries -> the report has no consolidated statements at all
                     out[(scope, kind)] = {"parsed": None, "pages": "", "method": "-",
                                           "check": f"N/A: report has no {scope} statements"}
@@ -156,6 +165,9 @@ def extract_report(path, fy, scopes, ai=None, log=_noop):
                     log(f"    AI fallback failed: {e}")
             fix_years(parsed, fy)
             parsed["ok"] = ok
+            if fallback:
+                parsed["standalone_fallback"] = True
+                msg += f"; {STANDALONE_FALLBACK}"
             parsed["_pages"] = pages
             quality.check_statement(kind, parsed, prose)  # footing + label checks on this report's own figures
             mark = "OK " if ok else "CHECK"
@@ -1007,6 +1019,18 @@ def run(ticker, start_year, end_year, scope="consolidated", ai=None, out_dir=Non
                             "pages": item["pages"], "method": item["method"], "check": item["check"],
                             "url": urls[fy], "quality": item.get("quality")})
         progress(0.30 + 0.6 * i / len(paths))
+
+    # standalone fallback: a standalone comparative column never replaces a year that a report with
+    # real consolidated statements covers (CERA FY2026 standalone vs the FY2025 consolidated report)
+    for key, by_fy in per_key.items():
+        real = {y for p in by_fy.values() if not p.get("standalone_fallback") for y in p.get("years") or []}
+        for p in by_fy.values():
+            if p.get("standalone_fallback"):
+                for ci, y in enumerate(p.get("years") or []):
+                    if y in real:
+                        for r in p["rows"]:
+                            if ci < len(r["values"]):
+                                r["values"][ci] = None
 
     # scale guard: a report read in the wrong unit (PARSER_PLAN 1.6)
     html, page_url = SCREENER_PAGES.get(ticker, (None, None))
