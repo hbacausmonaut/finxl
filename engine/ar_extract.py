@@ -1035,7 +1035,11 @@ def parse_page(doc, vp, force_cols=None):
         x0 = label_words[0][0] if label_words else None
         if x0 is not None:
             min_label_x = x0 if min_label_x is None else min(min_label_x, x0)
-        rows.append({"label": label, "x0": x0, "values": vals, "has_val": has_val})
+        # vertical position and text height, for wrapped labels (merge_wrapped)
+        anchor = label_words or ln
+        rows.append({"label": label, "x0": x0, "values": vals, "has_val": has_val,
+                     "y": sum((w[1] + w[3]) / 2 for w in anchor) / len(anchor),
+                     "h": max(w[3] - w[1] for w in anchor)})
 
     rows = merge_wrapped(rows)
     # Drop footers / page furniture after the last amount line
@@ -1185,6 +1189,10 @@ def resolve_columns(part, prev=None):
     return part
 
 
+WRAP_TAIL_RE = re.compile(r"\b(and|of|for|on|in|to|through|than|or|by|from|with|the|&)$|[,/–-]$", re.I)
+WRAP_HEAD_RE = re.compile(r"(and|or|of|to|in|for|from|with|than|through)\b|\((refer|see|net|including|excluding|of|on|in|for)\b")
+
+
 def merge_wrapped(rows):
     """Join labels that wrapped onto two lines."""
     out = []
@@ -1193,6 +1201,25 @@ def merge_wrapped(rows):
             p = out[-1]
             plab = strip_note_refs(p["label"])  # test the wording without "... Through Other 14.3"
             cont = (r["label"][:1].islower() or r["label"][:1] == "&") and not ENUM_RE.match(r["label"])
+            # amounts printed midway between the two lines of a wrapped label (vertically centred
+            # rows): "PROFIT BEFORE ... FROM CONTINUING" / "14,047 14,081" / "OPERATIONS"
+            vy = p.get("_val_y")
+            if vy is not None and not r["has_val"] and r["label"] and not ENUM_RE.match(r["label"]) \
+                    and "y" in r and p["_lab_y"] + 0.25 * p["h"] < vy < r["y"] - 0.25 * p["h"] \
+                    and r["y"] - p["_lab_y"] <= 1.4 * p["h"] and (r["x0"] or 0) >= (p["x0"] or 0) - 2:
+                p["label"] += " " + r["label"]
+                p.pop("_val_y")
+                continue
+            p.pop("_val_y", None)
+            # a heading wrapped over two lines without amounts: "Items that will be reclassified
+            # subsequently to" / "profit or loss", "Other comprehensive income" / "(including share of ...)"
+            if not p["has_val"] and not r["has_val"] and p["label"] and r["label"] \
+                    and not re.search(r"attributable\s+to\s*:?$|:$", plab, re.I) and not ENUM_RE.match(r["label"]) \
+                    and (WRAP_TAIL_RE.search(plab) or p["label"].count("(") > p["label"].count(")")
+                         or WRAP_HEAD_RE.match(r["label"])
+                         or (cont and (r["x0"] or 0) <= (p["x0"] or 0) + 2)):
+                p["label"] += " " + r["label"]
+                continue
             # values on this line, label started on the previous line
             heading_list = re.search(r"attributable\s+to\s*:?$|:$", plab, re.I)
             if not p["has_val"] and r["has_val"] and p["label"] and not heading_list and \
@@ -1214,11 +1241,16 @@ def merge_wrapped(rows):
                      or (len(plab.split()) >= 3 and re.search(r"\s(other|through)$", plab, re.I))):
                 p["label"] += " " + r["label"]
                 continue
-            # line holding only values (label wrapped above)
+            # line holding only values (label wrapped above, or centred between its two lines)
             if not r["label"] and r["has_val"] and not p["has_val"]:
                 p["values"], p["has_val"] = r["values"], True
+                if "y" in r and "y" in p:
+                    p["_val_y"], p["_lab_y"] = r["y"], p["y"]
                 continue
         out.append(r)
+    for r in out:
+        r.pop("_val_y", None)
+        r.pop("_lab_y", None)
     return out
 
 
@@ -1351,6 +1383,7 @@ def parse_statement(doc, pages):
         for y, mm in p.get("year_months", {}).items():
             months.setdefault(y, mm)
     return {"unit": unit, "years": known, "ncols": ncols, "rows": rows, "months": months}
+
 
 
 # ── Quality checks ────────────────────────────────────────────────────────────
