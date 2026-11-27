@@ -61,8 +61,15 @@ def parse(ticker, fy, code, stale_ok=False):
     """{kind: {"years", "unit", "pages", "rows": [{label, is_header, values, groups}]}} for one report."""
     cache = os.path.join(PARSED, ticker.replace("&", "_"), f"{fy}.json")
     if os.path.exists(cache):
-        with open(cache, encoding="utf-8") as f:
-            c = json.load(f)
+        for attempt in range(5):  # --backfill-pages may be rewriting the file right now
+            try:
+                with open(cache, encoding="utf-8") as f:
+                    c = json.load(f)
+                break
+            except (json.JSONDecodeError, OSError):
+                if attempt == 4:
+                    raise
+                time.sleep(1)
         if c.get("code") == code or stale_ok:
             return c["statements"]
     if stale_ok:  # mine_synonyms' parse cache (no footing groups: tagging recomputes them)
@@ -85,14 +92,45 @@ def parse(ticker, fy, code, stale_ok=False):
     for kind in KINDS:
         p = (res.get((SCOPE, kind)) or {}).get("parsed")
         if p:
+            # extract_report's page names ("212, 213" or "126L"); parsed["_pages"] is gone by now
             out[kind] = {"years": list(p.get("years") or []), "unit": p.get("unit"), "ok": p.get("ok", True),
-                         "pages": [int(vp[0]) + 1 for vp in (p.get("_pages") or [])],
+                         "pages": _page_list(res[(SCOPE, kind)].get("pages")),
                          "rows": [{"label": r["label"], "is_header": bool(r["is_header"]), "values": r["values"],
                                    "groups": r.get("groups")} for r in p["rows"]]}
     os.makedirs(os.path.dirname(cache), exist_ok=True)
     with open(cache, "w", encoding="utf-8") as f:
         json.dump({"code": code, "ticker": ticker, "fy": fy, "statements": out}, f, ensure_ascii=False)
     return out
+
+
+def _page_list(names):
+    return [x.strip() for x in (names or "").split(",") if x.strip()]
+
+
+def backfill_pages(ticker, fy):
+    """Statement page names for a report cached before pages were kept: locate the pages only (no parse)."""
+    cache = os.path.join(PARSED, ticker.replace("&", "_"), f"{fy}.json")
+    pdf = pdf_path(ticker, fy)
+    if not os.path.exists(cache) or not os.path.exists(pdf):
+        return False
+    with open(cache, encoding="utf-8") as f:
+        c = json.load(f)
+    st = c.get("statements") or {}
+    if not st or all(s.get("pages") for s in st.values()):
+        return False
+    import fitz
+    import ar_extract
+    doc = fitz.open(pdf)
+    try:
+        loc = ar_extract.locate_statements(doc)
+        for kind, s in st.items():
+            s["pages"] = [ar_extract.vp_name(vp, doc) for vp in loc.get((SCOPE, kind)) or []]
+    finally:
+        ar_extract.forget_doc(doc)
+        doc.close()
+    with open(cache, "w", encoding="utf-8") as f:
+        json.dump(c, f, ensure_ascii=False)
+    return True
 
 
 def companies_for(sets, only=None):
@@ -143,16 +181,17 @@ def measure(companies, code, stale_ok=False, pending=False, queue=False):
                 s = st.get(kind)
                 if not s or not s.get("rows"):
                     continue
-                full = tagging.tag_statement(s, kind, synonyms=syn)
+                raw = []
+                full = tagging.tag_statement(s, kind, synonyms=syn, conflicts=raw)
                 tags = [(o["tag"], o["how"]) for o in full]
                 tagged.setdefault(fy, {})[kind] = (s, tags)
                 reports[kind] += 1
-                raw = full[0].get("_conflicts", {}) if full else {}
-                for tag, k in raw.items():
-                    conflicts[kind][tag] += 1
+                for c in raw:
+                    conflicts[kind][c["tag"]] += 1
                     if len(conflict_examples) < 400:
-                        conflict_examples.append({"company": t, "fy": fy, "tag": tag,
-                                                  "rows": [(s["rows"][i]["label"], how, full[i]["tag"]) for i, how in k]})
+                        conflict_examples.append({"company": t, "fy": fy, "tag": c["tag"],
+                                                  "rows": [(s["rows"][i]["label"], how, full[i]["tag"])
+                                                           for i, how in c["rows"]]})
                 seen = Counter()
                 for r, (tag, how) in zip(s["rows"], tags):
                     if r["is_header"] or not any(v is not None for v in r["values"]):
@@ -290,6 +329,13 @@ def main():
     code = engine_hash()
     companies = companies_for(sets, only)
     stale_ok = "--stale-ok" in args
+    if "--backfill-pages" in args:
+        print(f"Backfilling statement pages for {len(companies)} companies ...", flush=True)
+        for n, t in enumerate(companies, 1):
+            t0 = time.time()
+            got = sum(1 for fy in YEARS if backfill_pages(t, fy))
+            print(f"  [{n}/{len(companies)}] {t}: {got} reports ({time.time() - t0:.0f}s)", flush=True)
+        return
     if "--parse-only" in args:
         print(f"Parsing {len(companies)} companies (engine {code}) ...", flush=True)
         for n, t in enumerate(companies, 1):

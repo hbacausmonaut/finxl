@@ -123,6 +123,125 @@ def test_owner_splits_without_headings_use_arithmetic():
     assert tag_of(res, "Non-controlling interests").endswith("_nci")
 
 
+def test_no_pbt_line_when_tax_and_exceptional_items_come_in_one_step():
+    """LEAD review 1: PAT = profit before exceptional items and tax + exceptional - tax, no PBT line."""
+    rows = [("Total income", (1000, 900)), ("Other expenses", (800, 750)), ("Total expenses", (800, 750)),
+            ("Profit before exceptional items and tax", (200, 150)), ("Exceptional items", (-20, 10)),
+            ("Current tax", (40, 35)), ("Deferred tax", (5, 4)), ("Profit for the year", (135, 121))]
+    res = tags_by_label(stmt(rows), "pl")
+    assert tag_of(res, "Profit before exceptional items and tax") == "pl.pbt_before_exceptional"
+    assert "pl.pbt" not in [t for _, t, _ in res]
+    assert tag_of(res, "Profit for the year") == "pl.pat"
+    assert tag_of(res, "Exceptional items") == "pl.exceptional"
+
+
+def test_no_pbt_line_when_tax_and_share_of_associates_come_in_one_step():
+    rows = [("Total income", (1000, 900)), ("Other expenses", (800, 750)), ("Total expenses", (800, 750)),
+            ("Profit before share of profit of associates and tax", (200, 150)),
+            ("Share of profit of associates", (12, 9)), ("Tax expense", (50, 40)),
+            ("Profit for the year", (162, 119))]
+    res = tags_by_label(stmt(rows), "pl")
+    assert tag_of(res, "Profit before share of profit of associates and tax") == "pl.profit_before_assoc_exceptional"
+    assert "pl.pbt" not in [t for _, t, _ in res]
+    assert tag_of(res, "Share of profit of associates") == "pl.share_assoc_jv"
+
+
+def test_chain_never_overrules_a_before_tax_label():
+    """
+    A line labelled "Profit before tax" keeps its synonym tag even where the chain would call it
+    something else; the chain may only switch pat <-> pat_continuing (same family).
+    """
+    rows = [("Total income", (1000, 900)), ("Other expenses", (800, 750)), ("Total expenses", (800, 750)),
+            ("Profit before tax", (200, 150)), ("Exceptional items", (-20, 10)),
+            ("Tax expense", (45, 39)), ("Profit for the year", (135, 121))]
+    res = tags_by_label(stmt(rows), "pl")
+    assert tag_of(res, "Profit before tax") == "pl.pbt"
+    assert [h for lab, _, h in res if lab == "Profit before tax"] == ["synonym"]
+
+
+def test_share_of_associates_after_tax_is_tagged():
+    rows = [("Total income", (1000, 900)), ("Other expenses", (800, 750)), ("Total expenses", (800, 750)),
+            ("Profit before tax", (200, 150)), ("Tax expense", (50, 40)),
+            ("Profit after tax before share of associates", (150, 110)),
+            ("Add: Share of net profit of associates", (7, 5)), ("Profit for the year", (157, 115))]
+    res = tags_by_label(stmt(rows), "pl")
+    assert tag_of(res, "Add: Share of net profit of associates") == "pl.share_assoc_jv"
+    assert tag_of(res, "Profit for the year") == "pl.pat"
+    assert tag_of(res, "Profit after tax before share of associates") is None
+
+
+OCI_ZERO = [("Total income", (100, 90)), ("Other expenses", (60, 55)), ("Total expenses", (60, 55)),
+            ("Profit before tax", (40, 35)), ("Tax expense", (10, 9)), ("Profit for the year", (30, 26)),
+            ("Other comprehensive income", (0, 0)), ("Total comprehensive income for the year", (30, 26))]
+
+
+def test_owner_split_heading_decides():
+    """LEAD review 2: with OCI = 0, PAT = TCI; the heading says which split it is."""
+    rows = OCI_ZERO + ["Profit for the year attributable to", ("Owners of the Company", (28, 25)),
+                       ("Non-controlling interests", (2, 1)),
+                       "Total comprehensive income attributable to", ("Owners of the Company", (28, 25)),
+                       ("Non-controlling interests", (2, 1))]
+    res = tags_by_label(stmt(rows), "pl")
+    assert [t for lab, t, _ in res if lab == "Owners of the Company"] == ["pl.pat_owners", "pl.tci_owners"]
+    assert [t for lab, t, _ in res if lab == "Non-controlling interests"] == ["pl.pat_nci", "pl.tci_nci"]
+
+
+def test_owner_split_without_heading_prefers_profit_on_a_tie():
+    rows = OCI_ZERO + [("Owners of the Company", (28, 25)), ("Non-controlling interests", (2, 1))]
+    res = tags_by_label(stmt(rows), "pl")
+    assert tag_of(res, "Owners of the Company") == "pl.pat_owners"
+    assert tag_of(res, "Non-controlling interests") == "pl.pat_nci"
+    # a second unheaded pair is the next total that fits (OCI is 0, so TCI)
+    rows2 = rows + [("Owners of the Company", (28, 25)), ("Non-controlling interests", (2, 1))]
+    res2 = tags_by_label(stmt(rows2), "pl")
+    assert [t for lab, t, _ in res2 if lab == "Owners of the Company"] == ["pl.pat_owners", "pl.tci_owners"]
+    assert [t for lab, t, _ in res2 if lab == "Non-controlling interests"] == ["pl.pat_nci", "pl.tci_nci"]
+
+
+def test_bare_attributable_to_headings_follow_the_arithmetic():
+    """ADANIPORTS-like: three "Attributable to" headings that don't name their total."""
+    rows = [("Total income", (100, 90)), ("Other expenses", (60, 55)), ("Total expenses", (60, 55)),
+            ("Profit before tax", (40, 35)), ("Tax expense", (10, 9)), ("Profit for the Year (A)", (30, 26)),
+            "Attributable to", ("Equity holders of the parent", (28, 25)), ("Non-controlling interests", (2, 1)),
+            "Other Comprehensive Income", ("Re-measurement gains on defined benefit plans", (3, -1)),
+            ("Total Other Comprehensive Income for the year (net of tax) (B)", (3, -1)),
+            "Attributable to", ("Equity holders of the parent", (2, -1)), ("Non-controlling interests", (1, 0)),
+            ("Total Comprehensive income for the year (net of tax) (A)+(B)", (33, 25)),
+            "Attributable to", ("Equity holders of the parent", (30, 24)), ("Non-controlling interests", (3, 1))]
+    res = tags_by_label(stmt(rows), "pl")
+    assert [t for lab, t, _ in res if lab == "Equity holders of the parent"] == \
+        ["pl.pat_owners", "pl.oci_owners", "pl.tci_owners"]
+    assert [t for lab, t, _ in res if lab == "Non-controlling interests"] == ["pl.pat_nci", "pl.oci_nci", "pl.tci_nci"]
+
+
+def test_exceptional_block_and_attributable_profit_lines():
+    """ULTRACEMCO-like: an exceptional block whose line says "taxes", and profit split lines."""
+    rows = [("Total income", (1000, 900)), ("Other expenses", (800, 750)), ("Total expenses", (800, 750)),
+            ("Profit before exceptional items and tax", (200, 150)), "Exceptional Items",
+            ("Rates and Taxes", (-16, None)), ("Profit before tax", (184, 150)), ("Current tax", (46, 37)),
+            ("Profit for the year", (138, 113)),
+            ("Profit attributable to non-controlling interest", (-1, -4)),
+            ("Profit attributable to owners of the parent", (139, 117))]
+    res = tags_by_label(stmt(rows), "pl")
+    assert tag_of(res, "Rates and Taxes") == "pl.exceptional"
+    assert tag_of(res, "Profit before exceptional items and tax") == "pl.pbt_before_exceptional"
+    assert tag_of(res, "Profit before tax") == "pl.pbt"
+    assert tag_of(res, "Profit for the year") == "pl.pat"
+    assert tag_of(res, "Profit attributable to owners of the parent") == "pl.pat_owners"
+    assert tag_of(res, "Profit attributable to non-controlling interest") == "pl.pat_nci"
+
+
+def test_conflicts_are_reported_outside_the_rows():
+    rows = [("Total income", (100, 90)), ("Other expenses", (60, 55)), ("Total expenses", (60, 55)),
+            ("Profit before tax", (40, 35)), ("Profit before tax", (40, 35)), ("Tax expense", (10, 9)),
+            ("Profit for the year", (30, 26))]
+    found = []
+    out = tagging.tag_statement(stmt(rows), "pl", synonyms={}, conflicts=found)
+    assert all(set(o) == {"tag", "how", "parent", "section"} for o in out)
+    assert [c["tag"] for c in found] == ["pl.pbt"] and len(found[0]["rows"]) == 2
+    assert [o["tag"] for o in out].count("pl.pbt") == 1
+
+
 def test_eps_variants_follow_their_heading():
     res = tags_by_label(stmt(RELIANCE_LIKE), "pl")
     assert [t for lab, t, _ in res if lab == "Basic (in ₹)"] == ["pl.eps_basic_continuing", "pl.eps_basic"]
@@ -306,10 +425,30 @@ def test_queue_lists_untagged_rows_with_context(tmp_path):
     assert e["prev"] == "Cost of materials consumed" and e["next"] == "Other expenses"
     assert e["values"] == {"2023": 20, "2022": 18} and e["pages"] == [212]
     assert e["company"] == "TEST" and e["fy"] == 2023 and e["parent"] == "pl.total_expenses"
-    doc = tagging.write_queue(q + q, path=str(tmp_path / "q.json"), sets=["TEST"])
+    other = dict(e, company="OTHER", fy=2024, values={"2024": 21})
+    doc = tagging.write_queue(q + q + [other], path=str(tmp_path / "q.json"), sets=["TEST"])
     on_disk = json.loads((tmp_path / "q.json").read_text(encoding="utf-8"))
-    assert on_disk["labels"] == 1 and on_disk["rows"] == 2 == doc["rows"]
-    assert on_disk["entries"][0]["count"] == 2 and on_disk["entries"][0]["companies"] == ["TEST"]
+    assert on_disk["labels"] == 1 and on_disk["rows"] == 3 == doc["rows"]
+    x = on_disk["entries"][0]  # a label at 2 companies: count, companies, parent, 2 examples
+    assert x["l"] == "Power and fuel" and x["n"] == 3 and x["c"] == 2 and x["co"] == ["OTHER", "TEST"]
+    assert x["p"] == "pl.total_expenses"
+    assert x["ex"] == [["TEST", 2023, 212, "Cost of materials consumed", "Other expenses", 20],
+                       ["OTHER", 2024, 212, "Cost of materials consumed", "Other expenses", 21]]
+    # a label at one company only goes to "singles", by company
+    tagging.write_queue(q, path=str(tmp_path / "q1.json"))
+    one = json.loads((tmp_path / "q1.json").read_text(encoding="utf-8"))
+    assert one["entries"] == [] and one["singles"] == {"TEST": [["pl", "Power and fuel", 1, "total_expenses", 2023, 212]]}
+
+
+def test_queue_file_is_compact(tmp_path):
+    e = {"company": "C", "fy": 2023, "scope": "consolidated", "statement": "cf", "pages": ["10"], "label": "x",
+         "norm": "x", "parent": None, "section": None, "heading": None, "prev": "a" * 200, "next": None,
+         "unit": "crore", "values": {"2023": 1.0}}
+    entries = [dict(e, company=f"C{i}", label=f"Line {k}", norm=f"line {k}") for k in range(50) for i in range(4)]
+    tagging.write_queue(entries, path=str(tmp_path / "q.json"))
+    text = (tmp_path / "q.json").read_text(encoding="utf-8")
+    assert len(text.splitlines()) < 60  # one line per label
+    assert "a" * 40 not in text  # neighbour labels are shortened
 
 
 def test_per_share_tags():

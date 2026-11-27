@@ -330,8 +330,10 @@ def _pl_sections(cx):
                     sec, eps_var = "eps", None
                 eps_var = _variant(lab, eps_var)
             elif re.search(r"attributable|attributed", lab, re.I):
+                # a bare "Attributable to:" doesn't say which total: "attr_any", the arithmetic decides
                 sec = "attr_tci" if re.search(r"total\s+comprehensive", lab, re.I) else \
-                    "attr_oci" if OCI_RE.search(lab) else "attr_pat"
+                    "attr_oci" if OCI_RE.search(lab) else \
+                    "attr_pat" if re.search(r"profit|loss|net\s+income|earnings", lab, re.I) else "attr_any"
             elif OCI_RE.search(lab):
                 sec = "oci"
             elif TAX_RE.search(lab) and not NOT_TAX_RE.search(lab) and sec in ("profit", "expenses"):
@@ -340,10 +342,8 @@ def _pl_sections(cx):
             continue
         if sec == "tax" and re.search(r"\bprofit\b|\bloss\b", lab, re.I):
             sec = "profit"
-        if sec in ("attr_pat", "attr_oci", "attr_tci") and not SPLIT_RE.search(lab):
+        if sec.startswith("attr_") and not SPLIT_RE.search(lab):
             sec = "eps" if EPS_RE.search(lab) else "profit"
-        if sec not in ("eps",) and re.match(r"^(basic|diluted)\b", c) and not EPS_RE.search(lab):
-            pass
         if EPS_RE.search(lab) and sec != "eps":
             sec = "eps"
         cx.section[i] = sec if sec != "eps" else ("eps" if not eps_var else f"eps_{eps_var}")
@@ -453,6 +453,8 @@ def _allowed(cx, i):
             return tax
         if sec == "oci":
             return oci | {"pl.tci"}
+        if sec == "attr_any":
+            return owners
         if sec and sec.startswith("attr_"):
             part = sec[5:]
             return {f"pl.{part}_owners", f"pl.{part}_nci"}
@@ -520,23 +522,43 @@ def _label_pass(cx):
 
 
 # ── 2. Arithmetic ─────────────────────────────────────────────────────────────
-CHAIN = {"pl.profit_before_assoc_exceptional", "pl.pbt_before_exceptional", "pl.pbt", "pl.pat_continuing",
-         "pl.pat", "pl.tci", "pl.oci_total"}
+
+
+def _is_split(cx, i):
+    """
+    An owners / non-controlling line: "Owners of the Company", "Profit attributable to owners of the
+    parent", or any line under an "attributable to" heading. "Profit for the year" is not one, even when
+    it names the parent somewhere.
+    """
+    if not cx.valued[i]:
+        return False
+    if (cx.section[i] or "").startswith("attr_"):
+        return True
+    lab = cx.rows[i]["label"]
+    if not SPLIT_RE.search(lab):
+        return False
+    return bool(re.search(r"attributable|attributed", lab, re.I)) or not re.match(
+        r"^(total )?(profit|loss|net profit|other comprehensive|total comprehensive)", cx.canon[i])
 
 
 def _split_rows(cx):
     """Owners / non-controlling lines: memos, never items of the profit chain."""
-    return {i for i in range(cx.n) if cx.valued[i] and SPLIT_RE.search(cx.rows[i]["label"])
-            and not re.match(r"^(total )?(profit|loss|net profit|other comprehensive|total comprehensive)", cx.canon[i])
-            or cx.valued[i] and (cx.section[i] or "").startswith("attr_")}
+    return {i for i in range(cx.n) if _is_split(cx, i)}
 
 
 def _adj_type(cx, j):
     lab = cx.rows[j]["label"]
     t = cx.tag[j] or ""
-    if t == "pl.share_assoc_jv" or ASSOC_RE.search(lab) and re.search(r"share", lab, re.I):
-        return "assoc"
+    if t == "pl.share_assoc_jv" or ASSOC_RE.search(lab) and re.search(r"share", lab, re.I) \
+            and not OCI_RE.search(lab) and cx.section[j] != "oci":
+        return "assoc"  # (the share of associates' OCI is an OCI item)
     if t == "pl.exceptional" or EXC_RE.search(lab):
+        return "exc"
+    # a line under an "Exceptional items" heading ("Rates and taxes"): the block ends at the next
+    # heading or profit/total line above it
+    k = next((k for k in range(j - 1, -1, -1) if not cx.valued[k]
+              or re.search(r"\bprofit\b|\bloss\b|^total\b", cx.rows[k]["label"], re.I)), None)
+    if k is not None and not cx.valued[k] and EXC_RE.search(cx.rows[k]["label"]):
         return "exc"
     if DISC_RE.search(lab) or t.startswith("pl.pat_discontinued"):
         return "disc"
@@ -627,16 +649,37 @@ def _pl_chain(cx):
     _name_chain(cx, nodes)
 
 
+# Families within which the profit chain may overrule a label: "Profit for the year" is printed for
+# both the continuing-operations line and the total (RELIANCE FY2022). Before-tax lines name their
+# step in words ("before exceptional items"), so a label there is kept.
+OVERRIDE_FAMILIES = [{"pl.pat", "pl.pat_continuing"}]
+
+
+def _may_override(cx, i, tag):
+    """May the profit chain replace row i's current tag with tag?"""
+    cur = cx.tag[i]
+    if cur is None or cur == tag:
+        return True
+    if cx.how[i] in ("position", "arithmetic"):
+        return True  # weaker evidence (a resemblance, a section) than the chain's arithmetic
+    return any(cur in f and tag in f for f in OVERRIDE_FAMILIES)
+
+
 def _name_chain(cx, nodes):
     names = {}
     tax_k = next((k for k, nd in enumerate(nodes) if "tax" in nd["types"]), None)
     if tax_k is None or tax_k == 0:
         return
     pbt_k = tax_k - 1
-    names[pbt_k] = "pl.pbt"
-    for k in range(pbt_k):
+    # the step to profit after tax can also add exceptional items or the share of associates (no
+    # separate PBT line is printed): then the line before it is a before-exceptional / before-associates
+    # profit, never PBT
+    extra = nodes[tax_k]["types"] & {"exc", "assoc"}
+    if not extra:
+        names[pbt_k] = "pl.pbt"
+    for k in range(pbt_k + (1 if extra else 0)):
         before = set().union(*(nodes[x]["types"] for x in range(k + 1)))
-        later = set().union(*(nodes[x]["types"] for x in range(k + 1, pbt_k + 1)))
+        later = set().union(*(nodes[x]["types"] for x in range(k + 1, pbt_k + 1))) | extra
         if "exc" in later and "exc" not in before:
             if "assoc" in later and "assoc" not in before:
                 names[k] = "pl.profit_before_assoc_exceptional"
@@ -664,12 +707,12 @@ def _name_chain(cx, nodes):
         names[tci_k] = "pl.tci"
         oci_items = [j for j, _ in nodes[tci_k].get("items", []) if _adj_type(cx, j) == "oci"]
         if len(oci_items) == 1 and len(nodes[tci_k]["items"]) == 1:
-            cx.set(oci_items[0], "pl.oci_total", "chain", override=cx.tag[oci_items[0]] in CHAIN | {None})
+            cx.set(oci_items[0], "pl.oci_total", "chain", override=_may_override(cx, oci_items[0], "pl.oci_total"))
     for k, tag in names.items():
         i = nodes[k]["i"]
         if i is None:
             continue
-        cx.set(i, tag, "chain", override=cx.tag[i] in CHAIN | {None})
+        cx.set(i, tag, "chain", override=_may_override(cx, i, tag))
     # the items between the profit lines: tax lines under PBT -> PAT, exceptional, share of associates
     for k in range(1, len(nodes)):
         for j, _ in nodes[k].get("items", []):
@@ -678,7 +721,7 @@ def _name_chain(cx, nodes):
                 cx.parent[j] = "pl.tax_total"
             elif t == "exc":
                 cx.set(j, "pl.exceptional", "arithmetic")
-            elif t == "assoc" and k <= pbt_k:
+            elif t == "assoc":  # before or after tax, it's the same line item
                 cx.set(j, "pl.share_assoc_jv", "arithmetic")
             elif t == "disc" and k > pbt_k and len(nodes[k]["items"]) == 1:
                 cx.set(j, "pl.pat_discontinued", "arithmetic")
@@ -692,24 +735,36 @@ def _owner_splits(cx):
     totals = [(p, t) for p, t in totals if t is not None]
     i = 0
     while i < cx.n:
-        if not (cx.valued[i] and SPLIT_RE.search(cx.rows[i]["label"])
-                and not re.match(r"^(total )?(profit|other comprehensive|total comprehensive)", cx.canon[i])
-                or cx.valued[i] and (cx.section[i] or "").startswith("attr_")):
+        if not _is_split(cx, i):
             i += 1
             continue
-        j = i
-        while j < cx.n and j - i < 3 and cx.valued[j] and (SPLIT_RE.search(cx.rows[j]["label"])
-                                                          or (cx.section[j] or "").startswith("attr_")):
+        j, sides = i, set()
+        while j < cx.n and j - i < 3 and _is_split(cx, j):
+            side = "nci" if NCI_RE.search(cx.rows[j]["label"]) else "owners"
+            if side in sides or (j > i and cx.section[j] != cx.section[i]):
+                break  # the next split starts (owners again, or a new "attributable to" heading)
+            sides.add(side)
             j += 1
         run = list(range(i, j))
-        part = None
-        for p, t in totals:
-            if t < i and cx.holds(t, [(k, 1) for k in run]):
-                part = p  # the nearest preceding total wins (pat, oci and tci can be equal)
-        how = "arithmetic"
-        if part is None:
-            sec = cx.section[i] or ""
-            part, how = (sec[5:], "position") if sec.startswith("attr_") else (None, None)
+        adds_up = {p for p, t in totals if t < i and cx.holds(t, [(k, 1) for k in run])}
+        sec = cx.section[i] or ""
+        if sec.startswith("attr_") and sec != "attr_any":
+            # the heading says which ("Profit ... attributable to" / "Total comprehensive income
+            # attributable to"); the arithmetic only confirms it
+            part = sec[5:]
+            how = "arithmetic" if part in adds_up else "position"
+        elif adds_up:
+            # no heading: the preceding total the pair adds up to. Several can fit only when they're
+            # equal (OCI of 0 makes PAT = TCI): then profit first, unless this report's profit split
+            # is already tagged (a second pair is then the next total's)
+            fits = [p for p in ("pat", "oci", "tci") if p in adds_up]
+            free = [p for p in fits if f"pl.{p}_owners" not in cx.tag and f"pl.{p}_nci" not in cx.tag]
+            part, how = (free or fits)[0], "arithmetic"
+        elif sec == "attr_any" and any(t < i for _, t in totals):
+            # a bare "Attributable to:" that the arithmetic can't confirm: the total printed just above
+            part, how = max(((t, p) for p, t in totals if t < i))[1], "position"
+        else:
+            part, how = None, None
         if part:
             for k in run:
                 side = "nci" if NCI_RE.search(cx.rows[k]["label"]) else "owners"
@@ -900,10 +955,11 @@ def _conflicts(cx):
 
 
 # ── Entry points ──────────────────────────────────────────────────────────────
-def tag_statement(parsed, kind, synonyms=None, resolve=True):
+def tag_statement(parsed, kind, synonyms=None, resolve=True, conflicts=None):
     """
     [{"tag", "how", "parent", "section"}] for each row of parsed["rows"] (see the module docstring).
-    resolve=False keeps two rows with one tag (to measure conflicts before they're settled).
+    resolve=False keeps two rows with one tag. conflicts: a list that receives, for measuring, the
+    tags 2+ rows claimed before they were settled: [{"tag", "rows": [[row index, how], ...]}].
     """
     if not parsed or not parsed.get("rows"):
         return []
@@ -922,7 +978,9 @@ def tag_statement(parsed, kind, synonyms=None, resolve=True):
     _family(cx)
     _position_pass(cx)
     _family(cx)
-    raw = _conflicts(cx)
+    if conflicts is not None:
+        conflicts.extend({"tag": t, "rows": [[i, "arithmetic" if h == "chain" else h] for i, h in v]}
+                         for t, v in _conflicts(cx).items())
     if resolve:
         _resolve(cx)
     out = [{"tag": cx.tag[i], "how": cx.how[i] if cx.tag[i] else None, "parent": cx.parent[i] if not cx.tag[i] else
@@ -930,8 +988,6 @@ def tag_statement(parsed, kind, synonyms=None, resolve=True):
     for o in out:
         if o["how"] == "chain":
             o["how"] = "arithmetic"
-    if out:
-        out[0]["_conflicts"] = raw
     return out
 
 
@@ -969,31 +1025,68 @@ def queue_entries(parsed, kind, tags=None, company=None, fy=None, scope="consoli
     return out
 
 
+QUEUE_KEYS = {
+    "s": "statement (pl / bs / cf)",
+    "l": "the label as printed (its most common form)",
+    "n": "rows with this normalised label",
+    "c": "companies with it",
+    "co": "up to 3 of those companies",
+    "p": "most common likely parent concept, or null",
+    "ex": "2 examples, from different companies: [company, FY, first PDF page, previous label, next label, "
+          "own-year value]",
+    "singles": "labels found at one company only, by company: {company: [[statement, label, rows, likely parent "
+               "without the statement prefix, FY, first PDF page], ...]} (the neighbours are on that page)",
+}
+
+
+def _short(s, n=32):
+    return s if s is None or len(s) <= n else s[:n - 1] + "…"
+
+
 def write_queue(entries, path=QUEUE_FILE, **meta):
     """
-    Group queue entries by (statement, normalised label) and write them, most frequent first:
-    {statement, norm, count, companies, parents, occurrences: [up to 3 entries with full context]}.
+    Group queue entries by (statement, normalised label), most companies first, and write them compactly
+    (one entry per line, short keys explained in the file's "keys"), so the file stays small in git.
+    Returns the document.
     """
     groups = {}
     for e in entries:
-        g = groups.setdefault((e["statement"], e["norm"]), {"statement": e["statement"], "norm": e["norm"],
-                                                             "count": 0, "companies": set(), "parents": {},
-                                                             "occurrences": []})
-        g["count"] += 1
-        g["companies"].add(e["company"])
+        g = groups.setdefault((e["statement"], e["norm"]), {"labels": {}, "n": 0, "companies": [],
+                                                             "parents": {}, "examples": []})
+        g["n"] += 1
+        g["labels"][e["label"]] = g["labels"].get(e["label"], 0) + 1
+        if e["company"] not in g["companies"]:
+            g["companies"].append(e["company"])
         if e.get("parent"):
             g["parents"][e["parent"]] = g["parents"].get(e["parent"], 0) + 1
-        if len(g["occurrences"]) < 3 and not any(o["company"] == e["company"] for o in g["occurrences"]):
-            g["occurrences"].append({k: v for k, v in e.items() if k not in ("statement", "norm")})
-    items = []
-    for g in sorted(groups.values(), key=lambda g: (-len(g["companies"]), -g["count"], g["statement"], g["norm"])):
-        g["companies"] = sorted(c for c in g["companies"] if c)
-        g["n_companies"] = len(g["companies"])
-        items.append(g)
-    doc = {"format": "finxl-tag-queue/1", "written_at": time.strftime("%Y-%m-%d %H:%M"),
-           "note": "Untagged rows from tagging.py, grouped by normalised label. Resolve outside the runtime; "
+        if len(g["examples"]) < 2 and not any(x[0] == e["company"] for x in g["examples"]):
+            own = e["values"].get(str(e["fy"])) if e["fy"] is not None else None
+            if own is None and e["values"]:
+                own = next(iter(e["values"].values()))
+            g["examples"].append([e["company"], e["fy"], (e.get("pages") or [None])[0],
+                                  _short(e.get("prev")), _short(e.get("next")), own])
+    items, singles = [], {}
+    for (stmt, _), g in sorted(groups.items(), key=lambda kv: (-len(kv[1]["companies"]), -kv[1]["n"], kv[0])):
+        cos = [c for c in g["companies"] if c]
+        label = _short(max(g["labels"], key=g["labels"].get), 80)
+        parent = max(g["parents"], key=g["parents"].get) if g["parents"] else None
+        if len(cos) >= 2:
+            items.append({"s": stmt, "l": label, "n": g["n"], "c": len(cos), "co": sorted(cos)[:3],
+                          "p": parent, "ex": g["examples"][:2]})
+        else:
+            co, fy, page = (g["examples"][0] if g["examples"] else [None, None, None])[:3]
+            short_parent = parent.split(".", 1)[1] if parent and parent.startswith(stmt + ".") else parent
+            singles.setdefault(co or "", []).append([stmt, label, g["n"], short_parent, fy, page])
+    doc = {"format": "finxl-tag-queue/2", "written_at": time.strftime("%Y-%m-%d %H:%M"),
+           "note": "Untagged rows from tagging.py, one entry per normalised label. Resolve outside the runtime; "
                    "answers go to synonyms_pending.json with source 'claude-code' (PARSER_PLAN 2.3-2.4).",
-           **meta, "rows": len(entries), "labels": len(items), "entries": items}
+           **meta, "rows": len(entries), "labels": len(items) + sum(len(v) for v in singles.values()),
+           "keys": QUEUE_KEYS}
+    head = json.dumps(doc, ensure_ascii=False)[:-1]
+    line = lambda x: json.dumps(x, ensure_ascii=False, separators=(",", ":"))  # noqa: E731
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(doc, f, indent=1, ensure_ascii=False)
+        f.write(head + ',\n"entries": [\n' + ",\n".join(line(x) for x in items) + "\n],\n")
+        f.write('"singles": {\n' + ",\n".join(f"{line(co)}:{line(v)}" for co, v in sorted(singles.items()))
+                + "\n}}\n")
+    doc["entries"], doc["singles"] = items, singles
     return doc
