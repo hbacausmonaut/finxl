@@ -252,7 +252,9 @@ def junk_rows(rows, years):
         if r.get("junk"):
             out.append(i)
             continue
-        if filled[i]:
+        if filled[i] or r["values"]:
+            # chat 2026-11-27: a row whose only values are outside the scored years (e.g. FY2016, the
+            # FY2017 report's comparative) is a real line, not junk
             continue
         lab = r["label"].strip()
         nxt = next((j for j in range(i + 1, min(len(rows), i + 5)) if filled[j]), None)
@@ -372,7 +374,8 @@ def score_company(snap, ext):
     # scale_errors
     rev = summ.get("Revenue from operations", {})
     nse, scr = _vals((ext or {}).get("nse")), _vals((ext or {}).get("screener"))
-    res["scale_errors"], res["scale_checked"] = [], 0
+    res["scale_errors"], res["scale_checked"], res["reference_outliers"] = [], 0, []
+    within = lambda a, b: bool(a and b) and 0.5 <= a / b <= 2
     for y in sorted(exp):
         ours, ref, src = rev.get(y), nse.get(y), "NSE"
         if ref is None:
@@ -382,7 +385,15 @@ def score_company(snap, ext):
         res["scale_checked"] += 1
         ratio = ours / ref
         if not 0.5 <= ratio <= 2:
-            res["scale_errors"].append({"year": y, "ours": ours, "ref": ref, "source": src, "ratio": round(ratio, 3)})
+            err = {"year": y, "ours": ours, "ref": ref, "source": src, "ratio": round(ratio, 3)}
+            # chat 2026-11-27: NSE is the outlier when it disagrees with Screener and with the neighbouring
+            # years' references, and our figure matches Screener
+            near = [v for yy in (y - 1, y + 1) for v in (nse.get(yy), scr.get(yy)) if v]
+            if src == "NSE" and within(ours, scr.get(y)) and not within(ref, scr.get(y)) \
+                    and near and not any(within(ref, v) for v in near):
+                res["reference_outliers"].append(err)
+            else:
+                res["scale_errors"].append(err)
     # per statement: split, junk, empty rows
     res["split_rows"], res["junk_rows"], res["rows"], res["sparse_rows"] = [], [], 0, []
     for kind, rows in snap.get("statements", {}).items():
@@ -418,6 +429,7 @@ def aggregate(results, gold_result=None):
         "headline_fill": round(100 * sum(r["headline_filled"] for r in ok) / hc, 1) if hc else None,
         "scale_errors": sum(len(r["scale_errors"]) for r in ok),
         "scale_checked": sum(r["scale_checked"] for r in ok),
+        "reference_outliers": sum(len(r.get("reference_outliers", [])) for r in ok),
         "split_rows": sum(len(r["split_rows"]) for r in ok),
         "junk_rows": sum(len(r["junk_rows"]) for r in ok),
         "empty_rows_pct": round(100 * sum(len(r["sparse_rows"]) for r in ok) / rows, 1) if rows else None,
@@ -452,7 +464,8 @@ def print_scores(set_name, agg):
     print(f"\n=== {set_name}: {agg['companies']} companies ({len(agg['errors'])} errors{': ' + ', '.join(agg['errors']) if agg['errors'] else ''}) ===")
     for k in ("headline_fill", "scale_errors", "split_rows", "junk_rows", "empty_rows_pct", "split_suspect_pct",
               "partial_rows_pct", "confirmed_pct", "green_pct"):
-        print(f"  {k:16} {agg[k]}" + (f"  (of {agg['scale_checked']} checked)" if k == "scale_errors" else ""))
+        print(f"  {k:16} {agg[k]}" + (f"  (of {agg['scale_checked']} checked; {agg['reference_outliers']} reference "
+                                      f"outlier(s) not counted)" if k == "scale_errors" else ""))
     if "gold_split_items" in agg:
         print(f"  {'gold split items':16} {agg['gold_split_items']} of {agg['gold_items_checked']}")
     if "gold" in agg:

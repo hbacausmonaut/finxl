@@ -296,6 +296,8 @@ def merge_years(per_year, restated=True):
             if filled and sum(1 for r in filled if ci < len(r["values"]) and r["values"][ci] is not None) < 0.8 * len(filled):
                 continue
             prio = (-fy if restated else (0 if y == fy else 1)) + (0 if parsed.get("ok", True) else 10 ** 6)
+            if parsed.get("unit_unclear"):
+                prio += 10 ** 7  # a report in an unknown unit is a source only for years nobody else covers
             if y not in source or prio < source[y][0]:
                 source[y] = (prio, fy)
     for fy in sorted(per_year, reverse=True):
@@ -344,9 +346,12 @@ def merge_years(per_year, restated=True):
             m["_ridx"].setdefault(fy, ri)
             obj_of[(fy, ri)] = m
             status = r.get("status") or [None] * len(r["values"])
+            unclear = parsed.get("unit_unclear")
             for v, y, st in zip(r["values"], parsed["years"], status):
                 if v is None:
                     continue
+                if unclear and y in source and source[y][1] != fy:
+                    continue  # chat 2026-11-27: drop a unit-unclear report's figure where another report covers the year
                 # Keep both readings of a year: its own report's figure and the newest report's,
                 # so a restatement can be shown whichever one the workbook uses.
                 fv = round(v * factor, 4)
@@ -361,6 +366,8 @@ def merge_years(per_year, restated=True):
                 prio = -fy if restated else (0 if y == fy else 1)
                 if not parsed.get("ok", True):
                     prio += 10 ** 6  # a statement that failed its checks only fills gaps
+                if unclear:
+                    prio += 10 ** 7
                 if y not in m["values"] or prio < m["prio"][y]:
                     m["values"][y] = round(v * factor, 4)
                     m["prio"][y] = prio
