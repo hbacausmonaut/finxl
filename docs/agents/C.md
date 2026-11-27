@@ -55,6 +55,17 @@ HINDALCO junk 18→13 and splits 16→3, HCLTECH 15→6.
   leaves "Investment in Bank Deposits" empty. Same cause.
 - ONGC split 29→40 (rule 1 only): its reconciliation table; addressed by rule 2b, result pending.
 
+## Queue (from the LEAD, 2026-11-27, after the current batch)
+1. `locate_statements` picks the wrong statement: BLUEDART FY2017–24 (a subsidiary's statement in ₹'000 instead of
+   the group's consolidated P&L), MOTHERSON FY2020/FY2023 (standalone P&L picked as consolidated).
+2. RELAXO FY2017: no statements found.
+3. `parse_page` drops words with Latin-1/Extended glyphs (`LEGACY_GLYPHS`) before glyph repair ("Other ƪnancial
+   assets" → "Other assets"); test the repaired text once B's `engine/glyphs.py` is merged.
+
+Batch 2 so far (not yet measured): rule 2c (`399a648`, `9e7507f`): reconciliation tables headed "Movement in
+financial liabilities", by an opening/closing column header, or starting with long/short-term or (non-)current
+borrowings lines after the closing cash line (HEROMOTOCO, OBEROIRLTY, GODREJPROP in REG).
+
 ## Usage
 Not readable from this session; limits lifted by Harsh.
 
