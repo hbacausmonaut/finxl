@@ -2,27 +2,63 @@
 
 **Task:** PARSER_PLAN 1.1: one general glyph-repair mechanism replacing the per-company maps; keep the HCLTECH tests passing.
 
-**Status:** WIP: measuring (raw-token scan, GOLD, affected companies).
+**Status:** READY for merge (one request for the LEAD below, in agent C's code; not needed for this merge).
 
-**Last checkpoint:** `fe33958`
+**Last checkpoint:** see `git log -1 b-glyphs` (code at `9dff623`, this file after it). Base: `56c597f`.
 
 ## What changed
 - New `engine/glyphs.py`:
-  - `repair(text)` (called by `ar_extract.norm_text`): (1) drop the space a font puts after a ligature code point ("Cash ﬂ ows"); (2) any word with characters outside ASCII / ₹ / typographic punctuation: its odd runs are replaced by each of `fi, fl, ff, ffi, ffl` and the one replacement that makes a dictionary word wins ("Eႇect", "reclassi昀椀ed", "proˢt", "Áow"); NFKC first if that already gives a word ("Eﬀect"); a fallback table of known ligature codes (`Á` = fl, U+1087 = ff) only when the dictionary has no answer; (3) superscript/subscript digits and signs dropped (footnote marks) so NFKC can't turn them into digits; (4) NFKC; (5) ASCII words with the wrong ligature ("Proflt", "reclassifled"): the old fixed rule, then a dictionary swap.
+  - `repair(text)`, called by `ar_extract.norm_text` on every line and label:
+    1. drop the space a font puts after a ligature code point ("Cash ﬂ ows");
+    2. a word with characters outside ASCII / ₹ / typographic punctuation: each odd run is replaced by `fi, fl, ff, ffi, ffl`, and the one replacement that makes a dictionary word wins ("Eႇect", "reclassi昀椀ed", "proˢt", "Áow", "ƪnancial", "Ɖnancial", "ȴ", "ë"). NFKC goes first if it already gives a word ("Eﬀect"). Known ligature codes (`Á` = fl, U+1087 = ff) are a fallback only when the dictionary has no answer. Ambiguous or no match: left alone;
+    3. superscript/subscript digits and signs are dropped (footnote marks), so NFKC can't turn "Revenue¹" into a note reference or value;
+    4. NFKC, except spacing accents ("˜" would become a space plus a combining mark). ₹ and é survive;
+    5. ASCII words with the wrong ligature: the old fixed rule ("Proflt", "flnancial"), then a dictionary swap ("reclassifled");
+    6. a space after an ASCII ligature when only the join is a word ("diff erence").
   - Dictionary: `quality.vocab()` + `ar_extract.BASE_VOCAB` + `LIGATURE_WORDS` (ligature words seen in N50/REG/GOLD labels of 2+ companies, plus common statement words).
-  - `rupee(label)` (called by `ar_extract.rupee_glyphs`): ₹ by context, not by a fixed letter: "(in X)" for any capital; on EPS / face-value lines, a letter after "value" / "value:" / "of" / "@" before an amount and "each"/"per"/")" ("Face Value G 2 each", "of R 2 each", "(in L) of face value of L 2 each"); a bare "(X)" on an EPS line for the rupee letters `` ` H J D K C I R L``; the old any-context rule for `` ` H J D K C I``.
+  - `rupee(label)`, called by `ar_extract.rupee_glyphs`, works from context, not a fixed letter list: "(in X)"; on EPS / face-value lines, a letter or a lone odd glyph after "value" / "value:" / "of" / "@" and before an amount plus "each"/"per"/")" ("Face Value G 2 each", "of R 2 each", "Face value H 2 Per Share", "of ൘ 2 each"); a bare "(X)" on an EPS line for `` ` H J D K C I R L`` or an odd glyph; the old any-context rule for `` ` H J D K C I``. Serials such as "(B)" and "(I)" outside EPS lines are left alone.
   - `SHIFT_LIGATURES` lives here; `ar_extract.SHIFT_LIGATURES` is the same dict.
-- `engine/ar_extract.py`: only `SHIFT_LIGATURES`, `norm_text`, `rupee_glyphs` (bodies now call `glyphs`), plus `import glyphs` next to `SHIFT_LIGATURES`.
-- New `dev/tests/test_glyphs.py` (38 cases).
+- `engine/ar_extract.py`: only `SHIFT_LIGATURES`, `norm_text`, `rupee_glyphs` (their bodies now call `glyphs`), plus `import glyphs` next to `SHIFT_LIGATURES`.
+- New `dev/tests/test_glyphs.py`: 42 cases (HCLTECH ႇ, CJK fi, modifier letter, U+FB0x, Á, wrong ASCII ligature, é/₹/quotes survive, superscripts, NFKC, rupee by context, serials untouched).
 
 ## Counts (before → after)
-(pending)
+**Final labels**, REG snapshots of the 18 affected companies, branch base `56c597f` vs this branch:
+
+| Pattern | Before | After |
+|---|---|---|
+| ligature code point (`ﬀ`) | 16 labels (MAXHEALTH, MOTHERSON, SHRIRAMFIN, SUNTV, VOLTAS) | 0 |
+| rupee as a letter ("Face Value G 2", "(in L)", "(R)", "H 2 Per Share") | 21 (BHARTIARTL, CROMPTON, GRASIM, HDFCBANK, IRCTC, KAJARIACER, LT, RELIANCE) | 0 |
+| wrong ASCII ligature ("reclassifled") | 2 (KPITTECH) | 0 |
+| modifier letter ("proˢt") | 1 (VEDL) | 0 |
+| space after ligature ("diff erence") | 1 (MOTHERSON) | 0 |
+| odd glyph in brackets | 2 (VEDL) | 1 (VEDL "(ɦ)", a footnote mark, left alone) |
+| **total** | **43** | **1** |
+
+**Raw word tokens** on statement pages (106 companies of N50/REG/GOLD, 4 reports each, before any cleanup):
+- `U+FB0x` ligatures: 1,302 tokens in 24 companies, 1,302 repaired.
+- Latin-1/Extended code points: 436 tokens in 15 companies, 164 repaired to real words (`ƪnancial`, `Ɖnancial`, `ënancing`, `InÁow`). The rest are Hindi in legacy fonts or shifted-font text, left alone. **But see request 1: `parse_page` drops these words before `norm_text` sees them.**
+- Not glyph repair, left as is: HCLTECH ₹ as `৷`/`൘` in unit headers (agent A's `detect_unit`); AUBANK Greek `Ζ` for roman "I" in serials; FINEORG / GODREJPROP / BPCL / FEDERALBNK text in other shifted fonts (shift ≠ 29); MOTHERSON `€`.
 
 ## Scores
-(pending)
+- **GOLD** (`--rerun`, code `9dff623`): headline_fill 90.8, scale_errors 0/15, split_rows 0, junk_rows 1, empty_rows_pct 6.3, confirmed_pct 96.7, gold split items 4 of 561, gold **PASS** (only SYMPHONY #96). Identical to the baseline.
+- **REG, 18 affected companies** (MAXHEALTH, SUNTV, VOLTAS, MOTHERSON, SHRIRAMFIN, VEDL, KPITTECH, LT, GRASIM, BHARTIARTL, KAJARIACER, IRCTC, HDFCBANK, CROMPTON, RELIANCE, HCLTECH, NESTLEIND, FINEORG), compared with the same companies run at the branch base `56c597f`:
+
+| | base `56c597f` | b-glyphs |
+|---|---|---|
+| headline_fill | 90.1 | 90.1 |
+| scale_errors | 5 | 5 |
+| split_rows | 169 | 169 |
+| junk_rows | 193 | **189** |
+| empty_rows_pct | 36.0 | **35.9** |
+| confirmed_pct | 92.6 | 92.6 |
+
+  No company is worse on any score. junk_rows went down in KPITTECH, GRASIM, BHARTIARTL and KAJARIACER. HCLTECH is unchanged (its tests pass).
+- Note for the LEAD: against the *C0.4 baseline* snapshots, these 18 companies show MOTHERSON scale_errors 2 → 4 and confirmed_pct 95.0 → 92.6. Those come from the branch base (the C1.3 scale-guard WIP `e40aedf`), not from this branch: the base run shows the same numbers.
+- `pytest dev/tests`: all passed (`test_glyphs.py` 42 cases).
 
 ## Requests for the LEAD (files I don't own)
-(pending)
+1. **Agent C's `parse_page`** (`ar_extract.py:1020`, `if LEGACY_GLYPHS.search(w[4]): continue`): it drops a word with a Latin-1/Extended character before `norm_text` runs, so ligature words in those code points are lost from the label. Example: MARICO "Other ƪnancial assets" becomes "Other assets". 165 tokens: MARICO 65, SIEMENS 62, AUBANK 25, KPITTECH 6, CROMPTON 4. Proposed one-line change: test the repaired text, `if LEGACY_GLYPHS.search(glyphs.repair(w[4])): continue` (or `norm_text(w[4])`). The word itself is repaired later by `clean_label` → `norm_text`. Not tested here, since it's outside my files.
+2. Agent A, for information: HCLTECH FY2020 prints the unit as "(All amounts in crores of ৷)", with ₹ as `৷`; `glyphs.rupee` would read "(in ৷)" but not "crores of ৷)".
 
 ## Usage
-- Session start 2026-11-27.
+- Session 2026-11-27: scans + 3 REG-subset runs + 2 GOLD runs. The session was cut off twice by limits; the runs had finished, nothing was lost.
