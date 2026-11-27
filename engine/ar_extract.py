@@ -969,10 +969,16 @@ def parse_page(doc, vp, force_cols=None):
         lt = " ".join(w[4] for w in ln)
         if re.search(r"balance\s+sheet|profit\s+(and|&)\s+loss|cash\s+flow|statement\s+of", lt, re.I):
             continue
-        for w in ln:
-            dm = re.fullmatch(r"\d{1,2}[/.-](\d{1,2})[/.-](?:19|20)\d{2}", w[4])
-            mm = MONTHS.get(w[4].lower().strip(".,")[:3]) if not dm else int(dm.group(1))
+        for wi, w in enumerate(ln):
+            dm = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](?:19|20)\d{2}", w[4])
+            mm = MONTHS.get(w[4].lower().strip(".,")[:3]) if not dm else int(dm.group(2))
             if mm and 1 <= mm <= 12:
+                # an opening-balance date ("As at 1st April, 2015", "April 1, 2015", "01.04.2015": the
+                # Ind AS transition column) is the day after the year-end: the period ended the month before
+                near = [ln[k][4] for k in (wi - 1, wi + 1) if 0 <= k < len(ln)]
+                day1 = dm.group(1) in ("1", "01") if dm else any(re.fullmatch(r"0?1(st)?[,.]?", t, re.I) for t in near)
+                if day1:
+                    mm = 12 if mm == 1 else mm - 1
                 month_marks.append((w[2], mm))
     months = [None] * len(cols)
     for ci, cx in enumerate(cols):
