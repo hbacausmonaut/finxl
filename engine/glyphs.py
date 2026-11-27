@@ -37,7 +37,7 @@ KNOWN_CODES = {"Á": "fl", "ႇ": "ff"}
 # words of financial statements. Only a word with a ligature can be the result of a
 # repair, so only those are needed here.
 LIGATURE_WORDS = set("""
-cashflow cashflows certificate certificates classification classifications financials firm
+off offs cashflow cashflows certificate certificates classification classifications financials firm
 outflows qualified significant specific affiliates affiliate offices officers
 efficiency sufficient insufficient beneficiary beneficial benefited specified identified
 identifiable unclassified classified reclassify reclassifications deficiency deficits
@@ -73,16 +73,25 @@ _vocab = None
 def vocab():
     """label_words.txt (quality.vocab()) + the parser's base words + LIGATURE_WORDS."""
     global _vocab
-    if _vocab is None:
-        import quality
-        words = set(quality.vocab()) | LIGATURE_WORDS
-        try:
-            import ar_extract
-            words |= ar_extract.BASE_VOCAB
-        except Exception:  # ar_extract imports this module; fine if it's half-loaded
-            pass
-        _vocab = {w.lower() for w in words}
-    return _vocab
+    if _vocab is not None:
+        return _vocab
+    import sys
+    import quality
+    words = set(quality.vocab()) | LIGATURE_WORDS
+    # ar_extract's BASE_VOCAB: take the loaded module (or ar_extract run as a script),
+    # never import a second copy; import it only if nothing has loaded it yet
+    base = None
+    for name in ("ar_extract", "__main__"):
+        base = getattr(sys.modules.get(name), "BASE_VOCAB", None)
+        if base is not None:
+            break
+    if base is None and "ar_extract" not in sys.modules:
+        import ar_extract
+        base = getattr(ar_extract, "BASE_VOCAB", None)
+    words = {w.lower() for w in words | set(base or ())}
+    if base is not None:
+        _vocab = words  # cache only the complete set (not while ar_extract is half-imported)
+    return words
 
 
 def _known(word):
@@ -192,17 +201,21 @@ def repair(t):
     return _join_after_ligature(t)
 
 
-def _spacing_accent(c):
-    # "˜", "¨", "´": NFKC turns them into a space + combining mark
-    return ord(c) > 126 and not unicodedata.category(c).startswith("Z") and unicodedata.normalize("NFKC", c)[:1] == " "
+def _keep(c):
+    # left out of NFKC: spacing accents ("˜" -> " ̃") and vulgar fractions ("7½%" -> "71⁄2%",
+    # which would change a number)
+    if ord(c) <= 126 or unicodedata.category(c).startswith("Z"):
+        return False
+    n = unicodedata.normalize("NFKC", c)
+    return n[:1] == " " or "⁄" in n
 
 
 def _nfkc(t):
-    """NFKC, leaving spacing accents as they are."""
-    if not any(_spacing_accent(c) for c in t):
+    """NFKC, leaving spacing accents and fractions as they are."""
+    if not any(_keep(c) for c in t):
         return unicodedata.normalize("NFKC", t)
     parts = re.split(r"(\S)", t)
-    return "".join(p if len(p) == 1 and _spacing_accent(p) else unicodedata.normalize("NFKC", p) for p in parts)
+    return "".join(p if len(p) == 1 and _keep(p) else unicodedata.normalize("NFKC", p) for p in parts)
 
 
 def _join_after_ligature(t):
@@ -215,10 +228,13 @@ def _join_after_ligature(t):
 
 
 # ── Rupee sign ────────────────────────────────────────────────────────────────
-_RUPEE_LETTERS = "`HJDKCIRL"  # letters seen as a bare "(X)" rupee on EPS lines
+# Letters a symbol font's ₹ extracts as. Never M or B in "(in X)" (millions, billions).
+_RUPEE_LETTERS = "`HJDKCIRL"
+# In "face value X 2 each" / "of X 2 each" also G, F, E, B, seen there as ₹ (GRASIM,
+# BHARTIARTL, KAJARIACER); never A ("of A 10 each") or the other capitals
+_VALUE_LETTERS = _RUPEE_LETTERS + "GFEB"
+_ODD_SIGN = r"[^\x00-\x7e₹é’‘“”–—\s]"  # a lone odd glyph (some fonts draw ₹ as "൘" or "৷")
 _EPS_RE = re.compile(r"per\s+(equity\s+)?share|^(basic|diluted)\b|\beps\b|face\s+value", re.I)
-# a letter, "`", or a lone odd glyph (some fonts draw ₹ as "൘" or "৷")
-_RUPEE_SIGN = r"(?:[A-Z`]|[^\x00-\x7e₹é’‘“”–—\s])"
 _AMOUNT_AFTER = r"(?=\d+(\.\d+)?\s*(/\s*-?)?(\s*(?i:per|each)\b|\s*\)|\s*$))"
 
 
@@ -228,14 +244,14 @@ def rupee(label):
     "Face value G 2 each", "(of I 5 each)", "per share C 1)", "face value of H2/- each",
     "Basic earnings per equity share (R)".
     """
-    label = re.sub(r"(?i:\(\s*in\s+)" + _RUPEE_SIGN + r"\s*\)", "(in ₹)", label)
+    label = re.sub(rf"(?i:\(\s*in\s+)(?:[{_RUPEE_LETTERS}]|{_ODD_SIGN})\s*\)", "(in ₹)", label)
     eps = _EPS_RE.search(label)
     if eps:
         # "Basic (C)", "Basic and Diluted earnings per share (I)": a bare letter in brackets
-        label = re.sub(rf"\(\s*(?:[{_RUPEE_LETTERS}]|[^\x00-\x7e₹é’‘“”–—\s])\s*\)", "(₹)", label)
+        label = re.sub(rf"\(\s*(?:[{_RUPEE_LETTERS}]|{_ODD_SIGN})\s*\)", "(₹)", label)
         # "Face value G 2 each", "of face value of L 2 each", "Face value: E 5 each", "of ൘ 2 each"
-        label = re.sub(r"(?i:(?<=\bvalue)|(?<=\bvalue:)|(?<=\bof)|(?<=@))(\s*)" + _RUPEE_SIGN + r"\s?" + _AMOUNT_AFTER,
-                       r"\1₹ ", label)
+        label = re.sub(r"(?i:(?<=\bvalue)|(?<=\bvalue:)|(?<=\bof)|(?<=@))(\s*)(?:[" + _VALUE_LETTERS + "]|"
+                       + _ODD_SIGN + r")\s?" + _AMOUNT_AFTER, r"\1₹ ", label)
     # the letters that are a rupee anywhere: "Face value J 1", "(of I 5 each)", "per share C 1)"
     label = re.sub(r"(?<![A-Za-z])[`HJDKCI]\s?(?=\d+(\.\d+)?(/-)?(\s+(per|each)\b|\s*\)|\s+each|$|\s*/-))", "₹ ", label)
     return label.replace("`", "₹")

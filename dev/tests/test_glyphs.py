@@ -71,12 +71,22 @@ def test_nfkc():
     assert ar_extract.norm_text("Ｔｏｔａｌ income") == "Total income"
     # a spacing accent stays one character (NFKC alone gives " " + a combining tilde)
     assert ar_extract.norm_text("(˜14%") == "(˜14%"
+    # fractions stay as printed: NFKC would make "7½%" into "71⁄2%" (a different number)
+    assert ar_extract.norm_text("7½% Cumulative Preference Shares") == "7½% Cumulative Preference Shares"
+    assert ar_extract.norm_text("1½ 2,345") == "1½ 2,345"
+    assert ar_extract.norm_text("Ｔｏｔａｌ 7½%") == "Total 7½%"
 
 
 def test_space_after_ascii_ligature():
     assert ar_extract.norm_text("Net foreign exchange diff erence") == "Net foreign exchange difference"
     # both halves are words: leave it
     assert ar_extract.norm_text("Bad debts written off erroneously") == "Bad debts written off erroneously"
+    assert ar_extract.norm_text("Amounts written off sets") == "Amounts written off sets"
+
+
+def test_vocab_has_base_words():
+    # the cached dictionary includes ar_extract.BASE_VOCAB
+    assert set(w.lower() for w in ar_extract.BASE_VOCAB) <= glyphs.vocab()
 
 
 def test_shift_ligatures_kept():
@@ -111,6 +121,9 @@ def test_rupee(raw, fixed):
     "Profit for the year (H)",
     "Investments in Joint Ventures and Associates (h)",
     "Earnings per share - Basic (B)",  # a serial on an EPS line, not a rupee
+    "Revenue (in M)",                  # a scale, not a rupee
+    "EPS (in B)",
+    "Earnings per share of A 10 each",
 ])
 def test_rupee_leaves_serials(text):
     assert ar_extract.rupee_glyphs(text) == text
