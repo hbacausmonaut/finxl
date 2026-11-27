@@ -78,7 +78,9 @@ FOOTER_RE = re.compile(r"as\s+per\s+our\s+report|for\s+and\s+on\s+behalf|in\s+te
 UNIT_RE = re.compile(r"(?:₹|rs\.?|inr|`|₹)\s*(?:in\s+)?(crores?|lakhs?|lacs?|millions?|thousands?|['‘’]000)"
                      r"|(?:in|amount\s+in)\s+(?:₹|rs\.?|inr|`)?\s*(crores?|lakhs?|lacs?|millions?|thousands?|['‘’]000)"
                      # "₹ / Lakh", "₹/Crore", with ₹ drawn in a symbol font ("H / Lakh", "` / Lakhs")
-                     r"|(?:^|(?<=\s))(?:₹|rs\.?|inr|`|[HJDKCIR])\s*/\s*(crores?|lakhs?|lacs?|millions?|thousands?)\b", re.I)
+                     r"|(?:^|(?<=\s))(?:₹|rs\.?|inr|`|[HJDKCIR])\s*/\s*(crores?|lakhs?|lacs?|millions?|thousands?)\b"
+                     # abbreviations, only right after a rupee sign: "(All amounts are in ` Mn)", "₹ in Cr."
+                     r"|(?:^|(?<=[\s(]))(?:₹|rs\.?|inr|`)\s*(?:in\s+)?(mn|crs?\.?|lacs?)(?![a-z])", re.I)
 
 NUM_RE = re.compile(r"^\(?-?[\d,]*\d(\.\d+)?\)?\*{0,2}$")
 NIL_TOKENS = {"-", "–", "—", "--", "nil", "Nil"}
@@ -747,6 +749,9 @@ UNIT_EXTRA = [
     ("crore", re.compile(r"(rupees|inr)\s*(in\s+)?crores?|\bin\s+(\S{1,2}\s+)?crores?\b"
                          r"|\bcrores?\s+of\s+(indian\s+)?rupees|\(\s*cr\.?\s*\)", re.I)),
     ("lakh", re.compile(r"(rupees|inr)\s*(in\s+)?la(kh|c)s?|(?:^|\s)[`₹f]\s*la(kh|c)s\b|\bin\s+(\S{1,2}\s+)?la(kh|c)s?\b", re.I)),
+    # the accounting-policy note that heads the notes: "All amounts ... rounded off to the nearest lakh"
+    *[(u, re.compile(r"rounded[\s-]+(off\s+)?to\s+(the\s+)?nearest\s+(\S{1,2}\s+)?" + w + r"\b", re.I))
+      for u, w in (("crore", "crores?"), ("lakh", "la(kh|c)s?"), ("million", "millions?"), ("thousand", "thousands?"))],
 ]
 
 
@@ -756,8 +761,10 @@ def detect_unit(text):
         hits = [(mm.start(), unit) for unit, rx in UNIT_EXTRA for mm in [rx.search(text)] if mm]
         return min(hits)[1] if hits else None
     u = next(g for g in m.groups() if g).lower()
-    if u.startswith("crore"):
+    if u.startswith(("crore", "cr")):
         return "crore"
+    if u == "mn":
+        return "million"
     if u.startswith(("lakh", "lac")):
         return "lakh"
     if u.startswith("million"):
