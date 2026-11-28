@@ -414,6 +414,14 @@ def score_company(snap, ext):
     qs = [s["quality"] for s in snap.get("sources", []) if s["scope"] == SCOPE and s.get("quality") and s["fy"] in rng]
     res["cells"] = sum(q.get("cells", 0) for q in qs)
     res["confirmed"] = sum(q.get("confirmed", 0) for q in qs)
+    # green_pct (Phase 3, agent E): merged-workbook figures proved by a total, a tie-out or two reports
+    try:
+        import tieouts
+        p = tieouts.counts_from_sources([s for s in snap.get("sources", []) if s["scope"] == SCOPE], years=rng)
+        res["proof_green"], res["proof_amber"], res["proof_red"], res["proof_cells"] = \
+            p["green"], p.get("amber", 0), p.get("red", 0), p["cells"]
+    except Exception:
+        res["proof_green"] = res["proof_amber"] = res["proof_red"] = res["proof_cells"] = 0
     if snap["set"] == "GOLD":
         res["gold_splits"], res["gold_items"] = gold_splits(snap)
     return res
@@ -439,7 +447,9 @@ def aggregate(results, gold_result=None):
         "partial_rows_pct": round(100 * sum(1 for r in ok for s in r["sparse_rows"] if not s.get("split_suspect")) / rows, 1)
         if rows else None,
         "confirmed_pct": round(100 * sum(r["confirmed"] for r in ok) / cells, 1) if cells else None,
-        "green_pct": None,
+        "green_pct": (round(100 * sum(r.get("proof_green", 0) for r in ok) / pc, 1)
+                      if (pc := sum(r.get("proof_cells", 0) for r in ok)) else None),
+        "red_cells": sum(r.get("proof_red", 0) for r in ok),
     }
     per_metric = {}
     for r in ok:

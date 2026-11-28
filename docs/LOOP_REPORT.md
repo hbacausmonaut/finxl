@@ -4,6 +4,29 @@
 
 ---
 
+### Merges 2–5: LEAD fixes, B (glyphs), D (tagging engine), E (tie-outs and cell status): 2026-11-28/29 (LEAD)
+Each branch was reviewed by an independent subagent (no ticker code, no test edits, no HOLDOUT reads, ownership kept), sent back once for fixes, then merged into `loop/integration` alone and checked on GOLD + N50 + HOLDOUT (`--workers 2`).
+
+| Merge | Commit | What | GOLD | N50 | HOLDOUT | Kept |
+|---|---|---|---|---|---|---|
+| 2 LEAD fixes (chat 2026-11-27) | `60a6294` | unit-unclear figures dropped where another report covers the year; scoreboard: NSE reference outliers, junk ignores rows valued only outside FY2017–26 | identical, PASS | no change apart from the new rules | no change apart from the new rules | yes |
+| 3 B, glyph repair | `a2ec070` | one general repair (`engine/glyphs.py`): ligatures, rupee glyphs by context, NFKC with fraction/accent guards | identical, PASS | fill 92.8 → **93.0**, junk 315 → 313, split_suspect 6.3 → 6.2; confirmed_pct 95.7 → 95.6 (see below) | identical | yes |
+| 4 D, tagging engine (wave 1) | `ca19a4f` | `engine/tagging.py` + 35 tests, **not wired in** (no score effect); N50 P&L tag coverage 75.2 %, REG 73.5 %, 0 conflicts | n/a | n/a | n/a | yes |
+| 5 E, tie-outs + cell status | `66d8189` | `engine/tieouts.py`: P&L↔CF profit, CF↔BS cash, BS balance, two-report agreement; green/amber/red in `run.json`, Excel, web | identical, PASS | identical | identical | yes |
+
+**B's confirmed_pct dip is not a loss:** N50 reads 164 more figures (ASIANPAINT, CIPLA), 132 of them confirmed; no previously confirmed figure was lost. The new figures are confirmed at a lower rate than the average, so the percentage moves by 0.1.
+
+**Scores now on `loop/integration`, under the new rules** (baseline recomputed the same way):
+
+| Set | headline_fill | scale_errors (reference outliers) | split_rows | junk_rows | empty_rows_pct (split suspect) | confirmed_pct | green_pct (red cells) |
+|---|---|---|---|---|---|---|---|
+| GOLD | 90.8 (= baseline) | 0 | 0 | 1 | 6.3 (0.2) | 96.7 | **98.3** (2) |
+| N50 | 93.0 (baseline 92.9) | **0** (1; baseline 0 under the new rule, 1 under the old) | 162 (161) | 313 (300) | 32.0 (6.2) | 95.6 (95.7) | **97.6** (326) |
+| HOLDOUT | 93.0 (92.9) | **5** (baseline 13) | 75 (78) | 141 (136) | 33.2 (5.4) | 88.2 (94.5) | **90.2** (1,595) |
+
+`green_pct` (new in the scoreboard, from `tieouts.counts_from_sources`): share of merged-workbook figures proved by a report total, a tie-out between statements, or two reports agreeing. HOLDOUT's red cells come mainly from statements whose unit is unclear (still 5 scale errors); they are flagged, not presented as fact.
+**Still to merge in Phase 1:** C (rows; sent back after review: rule 7 statement location and the midway-amounts join can lose data), then A's follow-up (unit phrasings "<unit> of ₹").
+
 ### Merge 1: agent A (units, scale guard, standalone fallback): 2026-11-27 (LEAD)
 Branch `claude/a-units-2b7ebc` → `loop/integration` `687c1c4`. Review subagent: MERGE (no ticker code, no test edits, no HOLDOUT, ownership kept). It found one high-risk point, fixed by A before the merge: the fallback fired whenever consolidated pages weren't *located*, not only when none were *published*. It now needs no consolidated heading anywhere in the report, it is skipped in scope "both", and sheet titles say "Standalone (no consolidated statements published)" when every report used it.
 What it does: units read from "₹ Mn"/"₹ Cr" and "rounded off to the nearest …"; the scale guard (Screener + neighbouring report) corrects a unit only on unique evidence, or marks the report "unit unclear" (red, no confirmed figures); a report with no consolidated statements uses its standalone ones in a consolidated run.
