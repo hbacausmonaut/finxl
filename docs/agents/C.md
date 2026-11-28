@@ -5,8 +5,9 @@ statement, period header from the balance-sheet date; plus the LEAD's queue (sta
 **Branch:** `claude/c-rows-153202`, rebased 2026-11-28 onto `loop/integration` `a2ec070` (no conflicts; pre-rebase tip
 kept as `backup/c-rows-pre-rebase-1`).
 **Last checkpoint:** `fe58fc6` (rules 1–8 + the LEAD review fixes). `pytest dev/tests`: 84 pass (`test_rows.py` 41).
-**Status:** WIP: statement-location diff over all 989 cached N50+REG reports (`a2ec070` vs this branch) still running;
-then READY. All scoreboard measurements are done (below).
+**Status:** **READY for merge at `fe58fc6`** (rules 1–8 + LEAD review fixes): GOLD passes (0 of 15 differ), N50 and the
+REG sample better on every set score except N50 headline_fill 93.0→92.9 (HINDUNILVR alone, merge/Summary cause, below);
+statement-location diff: 15 of 989 reports change, all corrections.
 
 ## Rules (all in `engine/ar_extract.py`; rebased commits)
 | # | Rule | Commits |
@@ -64,7 +65,14 @@ together (table above).
   38.6→33.7 %, fill 126→128.
 
 ## Statement-location diff (rule 7, LEAD review item 1)
-Pending: `locate_statements` on all 989 cached N50+REG reports FY2017–26, `a2ec070` vs `31c5be9`.
+`locate_statements` on all 989 cached N50+REG reports FY2017–26, `a2ec070` vs `31c5be9`: **15 reports change, all
+corrections** (checked against each page's heading):
+| Reports | Before | After | Why |
+|---|---|---|---|
+| BLUEDART FY2017–24 (8) | consolidated BS/P&L/CF = a subsidiary's plain "BALANCE SHEET / STATEMENT OF PROFIT AND LOSS / STATEMENT OF CASH FLOW" reproduced in the report (e.g. FY2020 p.239–241) | the group's "CONSOLIDATED …" set (FY2020 p.269–272) | unlabelled set far from the labelled consolidated set |
+| MOTHERSON FY2017, 2018, 2019, 2020, 2023 (5) | consolidated = the plain (standalone) set (e.g. FY2020 p.189–194); standalone CF = an MD&A paragraph (p.49, 73, 80, 85, 72R) or BS from a notes page (FY2017 p.195) | consolidated = "CONSOLIDATED BALANCE SHEET / STATEMENT OF PROFIT AND LOSS / CASH FLOW STATEMENT"; standalone = the plain set | the plain set moved to standalone (which has no labelled set: its only labelled page is an MD&A summary) |
+| TRENT FY2022, FY2023 (2) | consolidated CF = plain "CASH FLOW STATEMENT" (FY2022 p.158R, FY2023 p.241); standalone CF = "CONSOLIDATED CASH FLOW STATEMENT" (p.197L, p.316) | swapped back | same rule; TRENT N50 junk 3→3, empty 29.2→27.3 % |
+No other report's pick changed.
 
 ## LEAD queue
 1. Wrong statement picked (BLUEDART, MOTHERSON): rule 7, done.
