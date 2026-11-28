@@ -1317,7 +1317,8 @@ def merge_wrapped(rows):
             # cut in the middle: "... Subsidiaries / Joint" + "Ventures / Associates"
             paren = re.match(r"\((?!\s*[ivxIVX]+\))[a-z]", r["label"]) is not None
             slash = re.search(r"/\s*[A-Za-z]+$", plab) and re.match(r"[A-Za-z]+\s*/", r["label"])
-            if p["has_val"] and not r["has_val"] and r["label"] and \
+            # (never an enumerated line: "(b) Total outstanding dues ..." is the next item)
+            if p["has_val"] and not r["has_val"] and r["label"] and not ENUM_RE.match(r["label"]) and \
                     (cont or unclosed or paren or slash
                      or re.search(r"\b(and|of|&|for|on|in|to|than|or|by|from|with|other|through)$|[,/]$", plab)
                      or (len(plab.split()) >= 3 and re.search(r"\s(other|through)$", plab, re.I))):

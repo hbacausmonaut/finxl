@@ -211,3 +211,14 @@ def test_reconciliation_header_with_interleaved_words():
     assert labels(ax.trim_cash_flow_tail(rows)) == labels(rows[:2])
     rows[2] = row("Movement in financial liabilities Non current Current Finance lease")
     assert labels(ax.trim_cash_flow_tail(rows)) == labels(rows[:2])
+
+
+def test_enumerated_line_after_centred_label_is_a_new_item():
+    rows = ax.merge_wrapped([row("(a) Total Outstanding dues of Micro Enterprises and Small", y=444.6, x0=715),
+                             row("", [411.33, 257.87], y=449.4),
+                             row("Enterprises", y=454.2, x0=732),
+                             row("(b) Total Outstanding dues of creditors other than Micro", y=465.7, x0=715),
+                             row("", [1438.33, 1137.86], y=470.5),
+                             row("Enterprises and Small Enterprises", y=475.3, x0=732)])
+    assert labels(rows) == ["(a) Total Outstanding dues of Micro Enterprises and Small Enterprises",
+                            "(b) Total Outstanding dues of creditors other than Micro Enterprises and Small Enterprises"]
