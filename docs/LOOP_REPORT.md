@@ -4,6 +4,27 @@
 
 ---
 
+### Phase 1 verification: 2026-11-29 02:40 (LEAD) ⏸ Phase 1 review
+All of Phase 1 is merged into `loop/integration` (`c414330`): A (units, scale guard, standalone fallback, unit phrasings), B (glyph repair), C (rows: wrapped labels, furniture, CF reconciliation tables, period header, statement location, legacy glyphs), LEAD fixes; plus D (tagging engine, not wired) and E (cell status). Every merge was reviewed by an independent subagent (each agent sent back once) and kept only if no score got worse. 140 tests pass. C re-review: all 7 findings fixed; location diff over 989 N50+REG reports: 15 picks changed, all corrections (BLUEDART 8, MOTHERSON 5, TRENT 2).
+
+**Baseline (C0.4, recomputed under the chat-approved rules) → now** (`--workers 4`, all companies rerun):
+
+| Set | headline_fill | scale_errors | split_rows | junk_rows | empty_rows_pct (split suspect) | confirmed_pct | green_pct | errors |
+|---|---|---|---|---|---|---|---|---|
+| GOLD | 90.8 → 90.8 | 0 → 0 | 0 → 0 | 1 → 1 | 6.3 → 6.3 (0.2) | 96.7 → 96.7 | 98.3 | gold PASS |
+| N50 | 92.9 → 92.9 | 0 → 0 (1 NSE outlier) | 161 → **111** | 300 → **120** | 31.6 → **30.0** (6.3 → **5.2**) | 95.7 → **96.2** | **98.1** | 0 → 0 |
+| HOLDOUT (scores only) | 92.9 → 93.0 | 13 → **5** | 78 → **57** | 136 → **110** | 34.5 → **30.5** (5.4 → **4.6**) | 94.5 → 88.8 | 90.7 | 1 → **0** |
+| REG | 86.7 → **88.5** | 17 → **2** (2 NSE outliers) | 504 → **375** | 823 → **480** | 31.5 → **30.6** (5.8 → **5.1**) | 95.0 → 95.1 | **97.3** | 4 → **0** |
+
+**PARSER_PLAN Phase 1 "done when", status:**
+- `scale_errors` = 0 on N50 ✓; REG 2 left (to list), HOLDOUT 5 (flagged red, unit unclear).
+- `junk_rows` = 0: **not met** (N50 120, REG 480). Most of what remains is empty headings stranded by the year merge (C's survey: ~108 of N50's original 338) and rows that only Phase 2 tags can place. Asking chat whether Phase 1 closes here with the rest moved to Phase 2/4.
+- KAYNES and DIXON correct ✓; GOLD passes ✓; no score worse than baseline ✓, except: N50 headline_fill flat (HINDUNILVR PBT FY2018–22, caused by `merge_years`/`pick_row`, which D's tag-first prototype targets) and HOLDOUT confirmed_pct (by design: unit-unclear statements claim nothing; question for chat).
+- Known follow-ups: midway-amounts join can still merge a bottom-aligned item with a following amount-less heading (old behaviour); `ar_extract.legacy_word` calls B's private `glyphs._known`; RELAXO FY2017 is scanned (no text layer); TRENT FY2024 Screener link is a cover letter.
+
+**Questions for chat (Phase 1 review):** (1) approve Phase 1 with junk_rows not yet 0 (remaining junk moved to Phase 2/4)? (2) accept HOLDOUT confirmed_pct 94.5 → 88.8 (unit-unclear statements) or add an `unclear_pct` score? (3) start wave 2 (D's tag-first merge prototype is built for the P&L, unmerged, on `claude/d-tagging-624eb3` `4b4b921`; E's tag-aware lookup on `claude/e-tags-prep` `7b45540`)?
+Not yet done (usage limit reached at 02:40): synonym mining rerun (N50+REG+N100), N100 scores, D's/E's prototype measurements.
+
 ### Merges 2–5: LEAD fixes, B (glyphs), D (tagging engine), E (tie-outs and cell status): 2026-11-28/29 (LEAD)
 Each branch was reviewed by an independent subagent (no ticker code, no test edits, no HOLDOUT reads, ownership kept), sent back once for fixes, then merged into `loop/integration` alone and checked on GOLD + N50 + HOLDOUT (`--workers 2`).
 
