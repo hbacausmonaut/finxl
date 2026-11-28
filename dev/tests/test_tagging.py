@@ -406,6 +406,28 @@ def test_approved_synonyms_are_used_first(tmp_path):
     assert tag_of(res, "Turnover") == "pl.revenue_ops"
 
 
+def test_approved_pairs_never_tag_generic_labels(tmp_path):
+    path = tmp_path / "synonyms.json"
+    path.write_text(json.dumps({"entries": [
+        {"statement": "cf", "label_a": "operating profit before working capital changes", "label_b": "subtotal",
+         "proposed_id": "cf.op_profit_before_wc"},
+        {"statement": "pl", "label_a": "profit year", "label_b": "year", "proposed_id": "pl.pat"}]}), encoding="utf-8")
+    syn = tagging.load_synonyms(str(path))
+    assert ("cf", "subtotal") not in syn and ("pl", "year") not in syn
+    assert syn[("cf", "operating profit before working capital change")] == "cf.op_profit_before_wc"
+
+
+def test_profit_label_inside_the_tax_block_is_not_profit():
+    """IRCTC-like: "For the year" under Current tax must not take pl.pat from the real profit line."""
+    syn = {("pl", "year"): "pl.pat"}  # as a wrong approved pair would give (load_synonyms now refuses it)
+    rows = [("Total income", (100, 90)), ("Other expenses", (60, 55)), ("Total expenses", (60, 55)),
+            ("Profit before tax", (40, 35)), "Tax expense", "Current tax", ("For the year", (9, 8)),
+            ("For earlier years", (1, 1)), ("Profit for the period", (30, 26))]
+    res = tags_by_label(stmt(rows), "pl", synonyms=syn)
+    assert tag_of(res, "Profit for the period") == "pl.pat"
+    assert tag_of(res, "For the year") is None
+
+
 def test_canon_normalises_wording():
     assert tagging.canon("Profit/(Loss) before tax") == tagging.canon("Profit before tax")
     assert tagging.canon("Finance Costs (Refer Note 32)") == tagging.canon("Finance cost")

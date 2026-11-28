@@ -174,11 +174,16 @@ def concepts():
     return _CONCEPTS
 
 
+GENERIC_LABEL_WORDS = {"subtotal", "sub", "total", "year", "net", "amount", "other", "others", "a", "b", "c"}
+
+
 def load_synonyms(path=SYNONYMS_FILE):
     """
     {(statement, canon label): concept id} from a synonyms file (entries {statement, label_a,
     label_b, proposed_id} as written by mine_synonyms.py, or {statement, label, id}). A pair without
     an id takes the id that a seed label gives either side. A missing file is an empty list.
+    Bare generic labels ("Subtotal", "Total", "Year") never get an id this way, even if a pair says so:
+    they name no line item.
     """
     if not path or not os.path.exists(path):
         return {}
@@ -190,7 +195,7 @@ def load_synonyms(path=SYNONYMS_FILE):
 
     def put(stmt, lab, cid):
         k = (stmt, canon(lab))
-        if not k[1] or cid not in cs.by_id:
+        if not k[1] or cid not in cs.by_id or set(k[1].split()) <= GENERIC_LABEL_WORDS:
             return
         if out.get(k, cid) != cid:
             ambiguous.add(k)
@@ -515,9 +520,11 @@ def _label_pass(cx):
             ok = {next(iter(ok)) + "_" + sec[4:]}  # "Basic" under "Continuing operations"
         if len(ok) == 1:
             cx.set(i, next(iter(ok)), "synonym")
-        elif not ok and len(cands) == 1 and cx.kind == "pl" and not cands & SECTION_SENSITIVE:
+        elif not ok and len(cands) == 1 and cx.kind == "pl" and not cands & SECTION_SENSITIVE \
+                and sec in ("income", "expenses", "profit"):
             # P&L layouts vary (exceptional items listed among expenses); balance-sheet and cash-flow
-            # sections are fixed by the standard, so a label outside its section stays untagged there
+            # sections are fixed by the standard, so a label outside its section stays untagged there.
+            # Never inside the tax, OCI, EPS or attributable blocks ("For the year" under Current tax)
             cx.set(i, next(iter(cands)), "synonym")
 
 
@@ -938,7 +945,8 @@ def _resolve(cx):
     for tag, idx in claims.items():
         if len(idx) < 2:
             continue
-        keep = max(idx, key=lambda i: (RANK[cx.how[i]], -i))
+        # stronger evidence first; on a tie, the row whose section allows the tag, then the first row
+        keep = max(idx, key=lambda i: (RANK[cx.how[i]], tag in _allowed(cx, i), -i))
         for i in idx:
             if i != keep:
                 cx.parent[i] = cx.parent[i] or cx.cs.by_id[tag]["parent"]
