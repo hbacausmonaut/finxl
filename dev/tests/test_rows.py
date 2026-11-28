@@ -311,3 +311,9 @@ def test_brought_forward_line_items_kept():
     assert not ax.CARRIED_RE.match("Brought forward losses set off")
     assert ax.CARRIED_RE.match("Carried forward - Other comprehensive income")
     assert ax.CARRIED_RE.match("Brought forward")
+
+
+def test_word_repairing_to_a_non_word_dropped():
+    assert not ax.legacy_word("ProǇt")          # -> "Profit"
+    assert not ax.legacy_word("reclassiǇed")    # -> "reclassified"
+    assert ax.legacy_word("expense/(EeneǇt)")   # -> "expense/(EeneLJt)": not a word

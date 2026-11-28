@@ -1387,9 +1387,15 @@ def legacy_word(t):
     """
     A word of Hindi set in a legacy font (Kruti Dev "foÙkh;"): it keeps its Latin-1/Extended
     glyph after glyph repair. A ligature glyph in an English word ("ƪnancial") repairs to
-    plain text ("financial") and is kept.
+    plain text ("financial") and is kept; one that repairs to a non-word ("expense/(EeneǇt)" ->
+    "expense/(EeneLJt)") is still dropped.
     """
-    return bool(LEGACY_GLYPHS.search(t)) and bool(LEGACY_GLYPHS.search(glyphs.repair(t)))
+    if not LEGACY_GLYPHS.search(t):
+        return False
+    fixed = glyphs.repair(t)
+    parts = re.findall(r"[A-Za-z]+", fixed)
+    return bool(LEGACY_GLYPHS.search(fixed)) or not parts or \
+        not all(glyphs._known(p) or len(p) <= 2 for p in parts)
 
 # Column-header leftovers: shifted years "OMOQJOR OMOPJOQ", "(Restated)**", "2024-25"
 JUNK_HEADER_RE = re.compile(r"(([M-V]{4}(J[M-V]{2})?|(19|20)\d{2}(-\d{2})?|\(restated\)\**|restated)\s*)+", re.I)
