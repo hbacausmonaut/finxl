@@ -1,97 +1,87 @@
 # Agent C: Rows (CHAT_HANDOFF item 8)
 
 **Task:** PARSER_PLAN 1.2–1.5: wrapped labels, page furniture and repeated headings, rows from another
-statement, period header from the balance-sheet date.
-**Branch:** `claude/c-rows-153202` (worktree `c-rows-153202`), **rebased 2026-11-28 onto `loop/integration` `a2ec070`**
-(A, LEAD fixes, B merged; no conflicts; pre-rebase tip kept as `backup/c-rows-pre-rebase-1`). Rebased hashes: rules 1–6
-end at `7cd4047`; rules 2c, 7, 8 at `c5df3a9`.
-**Last checkpoint:** `c5df3a9` (rules 1–8; rule 8 now judges the word after `glyphs.repair`; `pytest dev/tests` 71 pass).
-**Status:** WIP: measuring rules 1–8 on the rebased branch against `loop/integration` (`a2ec070`) on the same companies
-(N50 19, REG 19, GOLD), and the statement-location diff over all cached N50+REG reports. The counts below are from
-before the rebase (against the C0.4 snapshots, old scoreboard rules); they will be replaced.
+statement, period header from the balance-sheet date; plus the LEAD's queue (statement location, legacy glyphs).
+**Branch:** `claude/c-rows-153202`, rebased 2026-11-28 onto `loop/integration` `a2ec070` (no conflicts; pre-rebase tip
+kept as `backup/c-rows-pre-rebase-1`).
+**Last checkpoint:** `fe58fc6` (rules 1–8 + the LEAD review fixes). `pytest dev/tests`: 84 pass (`test_rows.py` 41).
+**Status:** WIP: statement-location diff over all 989 cached N50+REG reports (`a2ec070` vs this branch) still running;
+then READY. All scoreboard measurements are done (below).
 
-## Baseline pattern survey (N50 junk_rows 338, from the C0.4 snapshots)
-| Pattern | N50 rows | Owner |
+## Rules (all in `engine/ar_extract.py`; rebased commits)
+| # | Rule | Commits |
 |---|---|---|
-| empty heading rows stranded by the year merge (headings whose items moved) | 108 | mostly merge (D, Phase 2); part furniture/tables (C) |
-| wrapped-label fragments ("…reclassified subsequently to" / "profit or loss") | 105 | C (rule 1) |
-| garbled glyph text (MARUTI shifted font, EICHERMOT) | 72 | B |
-| row filled only in FY2016 (the FY2017 report's comparative, outside the scored range) | 38 | wording splits, Phase 2 |
-| flagged junk (repeated words, headings) | 15 | C |
+| 1 | Wrapped labels: a heading wrapped over two lines without amounts (after a preposition, or after "and"/"," when the next line goes on lowercase or indented, an open bracket, a connector start); amounts printed midway between a label's two lines (centred, next line not values-only) | `ee82835`, review fix `31c5be9` |
+| 1b | An enumerated line ("(b) Total outstanding dues …") is never the continuation of the line above | `aadf01c` |
+| 2 | Drop the financing-liabilities reconciliation under the cash flow's closing cash line (opening/closing balance, "Reconciliation of …", non-cash changes, "Movement in financial liabilities", an opening/closing column header, borrowing lines anchored at the line start); a header date line's years are never values | `2616ff8`, `d760bf4`, `4eddf27`, `bd612a0`, review fixes `31c5be9` |
+| 3 | Period month: an opening date ("1st April 2015") is the previous year-end; the start of a range ("1st January 2024 to 31st March 2025") gives no month | `a591187`, `44c65e7`, `31c5be9` |
+| 4 | Furniture: page-range and navigation strips in the page band (their page numbers never become values); bare "Carried/Brought forward" page-break lines; stop at "Accompanying notes to …" and at a Statement of Changes in Equity starting mid-page; "PreviousYear" column header | `ffae168`, `31c5be9` |
+| 5 | Rows from another statement: P&L lines in the first 5 rows after the balance sheet's grand total are dropped (a P&L page whose heading can't be read, taken as a BS page) | `7918e69` |
+| 6 | "Statement of Profit and Loss" alone on a line mid-statement ends the label above; the page stops at "Summary of significant/material accounting policies" after the lines | `7cd4047` |
+| 7 | (LEAD queue 1) A scope with a labelled statement set ignores unlabelled statements away from it (distance in physical pages, equity-statement pages not counted); dropped ones go to the other scope only if it has no labelled set | `0fcc313`, `31c5be9` (`keep_near_labelled`) |
+| 8 | (LEAD queue 3) A word with an odd Latin-1/Extended glyph is kept only if glyph repair turns it into real words ("ƪnancial" → "financial", "ProǇt" → "Profit"); legacy-font Hindi ("foÙkh;") and non-words ("(EeneǇt)") are dropped | `8268a8f`, `c5df3a9`, `31c5be9`, `fe58fc6` |
 
-Tables printed under the cash flow (Ind AS 7 financing-liabilities reconciliation, cash components) account for
-about 60 N50 junk rows across the first two groups (SUNPHARMA, HINDUNILVR, HCLTECH, ASIANPAINT, NTPC, NESTLEIND, …).
-Most N50 split_rows (GRASIM, HINDALCO, APOLLOHOSP, LT) are identical or case-different labels that the merge keeps
-apart because the heading context differs ("Cashflow from…" vs "Cash Flow from…"): merge/tags (D), not input.
+Each LEAD review finding (2026-11-29, items 1–7) has its own test in `dev/tests/test_rows.py`.
 
-## Rules
-| # | Rule (all in `engine/ar_extract.py`) | Commit |
-|---|---|---|
-| 1 | Wrapped labels: a heading wrapped over two lines without amounts; amounts printed midway between a label's two lines | `b34e50a` |
-| 2 | Drop the financing-liabilities reconciliation table under the cash flow's closing cash line | `52424d5` |
-| 3 | Period month: an opening date ("1st April 2015", Ind AS transition column) is the previous year-end (Mar) | `158b7d5` |
-| 4 | Furniture: page-range and navigation strips in the page band (page numbers never values); "Carried/Brought forward"; stop at "Accompanying notes to…" and at a Statement of Changes in Equity starting mid-page; "PreviousYear" column header | `dd51d22` |
-| 5 | Rows from another statement: P&L lines after the balance sheet's grand total (P&L page with an unreadable heading taken as a BS page) | `f1f0256` |
-| 2b | Rule 2 when the table runs on to a page without its heading (borrowing lines after closing cash); a header date line's years are never values | `34be860` |
-| 6 | "Statement of Profit and Loss" alone on a line mid-statement ends the label above; the page stops at "Summary of significant accounting policies" after the lines | `bf4ce6e` |
-| 2c | (batch 2) reconciliation headed "Movement in financial liabilities", an opening/closing column header, long/short-term or (non-)current borrowings lines | `399a648`, `9e7507f` |
-| 7 | (batch 2, LEAD queue 1) a scope with a labelled statement set ignores unlabelled statements away from it (subsidiaries' accounts); dropped ones go to the other scope if it has no labelled set | `98541ef` |
-| 8 | (batch 2, LEAD queue 3) only words mostly made of Latin-1/Extended glyphs are dropped ("Other ƪnancial assets" kept for B's repair) | `5e6cd2b` |
+## Measurement on the rebased branch
+Before = `loop/integration` `a2ec070`: the LEAD's `N50_20261128_2320_merge-b.json` and `GOLD_20261128_2059_merge-b.json`
+(my own `a2ec070` run of 19 N50 companies matched it exactly), and my own `a2ec070` run of the REG sample. After =
+`31c5be9` for all of N50, the REG sample and GOLD, with `fe58fc6` rerun on the companies its change can touch.
+`--workers 4`.
 
-Unit tests: `dev/tests/test_rows.py` (23). `pytest dev/tests`: all pass.
+| Set | junk_rows | split_rows | empty_rows_pct | confirmed_pct | headline_fill | scale_errors |
+|---|---|---|---|---|---|---|
+| **N50 (all 38)** | 313 → **121** | 162 → **111** | 32.0 → **30.0** | 95.6 → **96.2** | 93.0 → 92.9 | 0 → 0 |
+| **REG sample (19)** | 356 → **178** | 301 → **183** | 41.1 → **37.3** | 88.8 → **94.0** | 90.8 → **91.9** | 10 → **0** |
+| **GOLD** | 1 → 1 | 0 → 0 | 6.3 → 6.3 | 96.7 → 96.7 | 90.8 → 90.8 | 0 → 0; gold PASS, 0 of 15 differ |
 
-## Counts (before = C0.4 baseline snapshots; N50, 19 companies: the worst junk/split companies plus RELIANCE)
-| Score | Baseline | Rule 1 (18 cos) | Rules 1–3 | Rules 1–6 (`bf4ce6e`) |
-|---|---|---|---|---|
-| junk_rows | 292 | 153 (of 288) | 144 | **102** |
-| split_rows | 143 | 142 | 136 | **94** |
-| empty_rows_pct | 34.2 | 34.1 | 33.1 | **31.6** |
-| confirmed_pct | 95.2 | 95.3 | 95.7 | **96.1** |
-| headline_fill | 94.8 | 94.7 | 94.6 | 94.6 (HINDUNILVR −5 cells) |
-| scale_errors | 0 | 0 | 0 | 0 |
-| GOLD | PASS | PASS | PASS | PASS (1 of 15 differ: SYMPHONY, known; junk 1, split 0, as baseline) |
+REG sample: SHRIRAMFIN, AUBANK, CUMMINSIND, OBEROIRLTY, MOTHERSON, HAVELLS, HEROMOTOCO, CERA, GODREJPROP, MASTEK,
+TATAPOWER, SHREECEM, PIDILITIND, VINATIORGA (worst REG-only junk+split), BLUEDART, MARICO, SIEMENS, KPITTECH, CROMPTON
+(LEAD queue).
 
-Rules 1–6 per company (N50): MARUTI junk 59→23 (rule 5), HINDUNILVR 23→0, SUNPHARMA 23→2, HCLTECH 15→3 (and empty rows
-76→33 of 208), ONGC split 29→0, HINDALCO split 16→3, NTPC 14→1, TCS 8→0, RELIANCE 4→0, TATASTEEL 12→2, ETERNAL 14→2.
+Largest gains: ONGC split 29→0 and empty 36.4→21.2 %; HCLTECH empty 36.5→20.5 %; HINDALCO split 16→3; MARUTI junk 59→25;
+HINDUNILVR junk 23→0; SUNPHARMA 15→0; NTPC 14→1; GRASIM 12→1; BLUEDART scale errors 7→0 and confirmed 28.1→97.1 %
+(rule 7); MOTHERSON scale 3→0, split 59→4, confirmed 54.2→97.2 %, fill 121→129 (rule 7); OBEROIRLTY split 32→0;
+HEROMOTOCO split 16→0, junk 30→1; HAVELLS junk 39→5.
 
-**REG sample (14 REG-only companies with the most junk+split, plus edge cases), rules 1–6:**
-junk 354→191, split 252→201, headline_fill 88.3→89.7, confirmed 93.0→90.4, scale 3→4, empty 37.5→38.3 against the C0.4
-snapshots. The worse aggregates are all MOTHERSON, whose FY2017–19 reports were cached after the baseline: rerun on
-the old engine (`56c597f`) today it scores exactly the same as rules 1–6 (confirmed 63.2, scale 4, split 61). Others:
-OBEROIRLTY split 32→0 and junk 31→5, HEROMOTOCO split 16→0 and junk 30→3, HAVELLS junk 39→5, GODREJPROP 33→12,
-MASTEK 26→15, AUBANK (bank, liabilities-first BS) 69→54. CERA confirmed 86.8→86.7 (old engine rerun today): rule 2c
-removes its FY2025 financing-liabilities table, whose 8 cells were all confirmed among themselves; correct removal.
+Per-rule counts from before the rebase (N50, 19 companies, against the C0.4 snapshots): rule 1 junk 288→153; rules
+1–3 junk 292→144, split 143→136; rules 1–6 junk 102, split 94. Rules 2c, 7, 8 and the review fixes are measured only
+together (table above).
 
-**Worse (for the LEAD to judge):**
+**Worse on some company (for the LEAD to judge):**
 - HINDUNILVR headline_fill 120→115 of 130 (PBT FY2018–22). The FY2026 parse is now right ("PROFIT BEFORE EXCEPTIONAL
-  ITEMS AND TAX FROM CONTINUING OPERATIONS" is one row; the stray "OPERATIONS" heading is gone). Without that heading
-  the year merge matches the older "Profit before tax" values to "Profit before tax from continuing operations", which
-  the Summary's PBT pick doesn't take. Cause is in `merge_years`/`pick_row` (not mine to edit; Phase 2 tags).
-- APOLLOHOSP junk 3→4: the FY2019 cash flow parse got better ("…designated as at FVTPL" joined), and the merge then
-  leaves "Investment in Bank Deposits" empty. Same cause.
-- ONGC split 29→40 after rule 1 alone (its reconciliation table): fixed by rule 2b, now 0.
+  ITEMS AND TAX FROM CONTINUING OPERATIONS" is one row; the stray "OPERATIONS" heading is gone). Without that heading the
+  year merge matches the older "Profit before tax" values to "Profit before tax from continuing operations", which the
+  Summary's PBT pick doesn't take. Cause in `merge_years`/`pick_row` (not mine; Phase 2 tags). N50 headline_fill
+  93.0→92.9 is this company alone.
+- APOLLOHOSP junk 3→4: its FY2019 cash flow parse got better ("…designated as at FVTPL" joined); the merge then leaves
+  "Investment in Bank Deposits" empty. Same cause.
+- CERA junk 23→24: its FY2017 balance sheet parse got better (rule 1b: "Short-term Borrowings (b) Trade Payables" is
+  two lines again); the merge leaves the restored "Trade Payables" heading over rows whose FY2017 values it put on the
+  Ind AS rows. Same cause.
+- MARICO confirmed 94.5→94.4 %: rule 2 removes its lease/borrowings reconciliation tables (e.g. FY2025 "Balance at April
+  … Balance at March"), whose cells were confirmed among themselves. Correct removal; MARICO junk 10→7, split 8→7, empty
+  38.6→33.7 %, fill 126→128.
 
-## Queue (from the LEAD, 2026-11-27, after the current batch)
-1. `locate_statements` picks the wrong statement: BLUEDART FY2017–24 (a subsidiary's statement in ₹'000 instead of
-   the group's consolidated P&L), MOTHERSON FY2020/FY2023 (standalone P&L picked as consolidated).
-2. RELAXO FY2017: no statements found. **Finding:** the PDF has no text layer (104 pages, Corel PDF Engine, every page
-   empty to the text extractor). No parsing rule can read it; it would need OCR. Nothing changed.
-3. `parse_page` drops words with Latin-1/Extended glyphs (`LEGACY_GLYPHS`) before glyph repair ("Other ƪnancial
-   assets" → "Other assets"); test the repaired text once B's `engine/glyphs.py` is merged.
+## Statement-location diff (rule 7, LEAD review item 1)
+Pending: `locate_statements` on all 989 cached N50+REG reports FY2017–26, `a2ec070` vs `31c5be9`.
 
-Batch 2 so far (not yet measured): rule 2c (`399a648`, `9e7507f`): reconciliation tables headed "Movement in
-financial liabilities", by an opening/closing column header, or starting with long/short-term or (non-)current
-borrowings lines after the closing cash line (HEROMOTOCO, OBEROIRLTY, GODREJPROP in REG).
+## LEAD queue
+1. Wrong statement picked (BLUEDART, MOTHERSON): rule 7, done.
+2. RELAXO FY2017: the PDF has no text layer (104 pages, Corel PDF Engine, every page empty to the text extractor). No
+   parsing rule can read it; it would need OCR. Nothing changed.
+3. Legacy glyphs dropped before repair: rule 8, done.
 
 ## Usage
 Not readable from this session; limits lifted by Harsh.
 
 ## Notes for the LEAD
-- `junk_rows` counts rows filled only in FY2016 (outside 2017–26) as empty junk: 38 on N50, 170 on REG. They are real
-  lines of the FY2017 report whose wording changed later (Phase 2 tags), not parser junk.
-- **HOLDOUT read by mistake:** while surveying rows after the balance-sheet grand total, a glob over the baseline
-  snapshot folder included `HOLDOUT/` and printed one line each for 4 HOLDOUT companies (labels after "Total equity and
-  liabilities"). Rule 5 had already been written from MARUTI/HCLTECH; I tightened it only for AUBANK (REG). No HOLDOUT
-  information was used. Later surveys use N50/REG only.
-- Not done here (other owners): glyph pages (MARUTI, EICHERMOT: B); heading-context splits (D).
+- **HOLDOUT read by mistake (2026-11-27):** a glob over the baseline snapshot folder included `HOLDOUT/` and printed
+  one line each for 4 HOLDOUT companies (labels after "Total equity and liabilities"). Rule 5 had already been written
+  from MARUTI/HCLTECH; I tightened it only for AUBANK (REG). No HOLDOUT information was used. Later surveys use N50/REG only.
+- Not done here (other owners): glyph pages (MARUTI, EICHERMOT: B); heading-context splits (GRASIM "Cashflow from …" vs
+  "Cash Flow from …", HINDALCO case differences: D).
+- The scoreboard's fragment test flags real list headings that end in a connector ("Current tax relating to" /
+  "current year" / "earlier years"; "Share of profit/(loss) of" / "Associate" / "Joint venture"). Joining them would be
+  wrong, so they stay.
 - TCS FY2017 and NESTLEIND FY2018: consolidated balance sheet not found (seen in passing; not investigated).
