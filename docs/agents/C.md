@@ -2,11 +2,13 @@
 
 **Task:** PARSER_PLAN 1.2–1.5: wrapped labels, page furniture and repeated headings, rows from another
 statement, period header from the balance-sheet date.
-**Branch:** `claude/c-rows-153202` (worktree `c-rows-153202`), from `loop/integration` `56c597f`.
-**Last checkpoint:** `5e6cd2b` (rules 1–8; tests in `dev/tests/test_rows.py`).
-**Status:** **READY for merge at `bf4ce6e` (batch 1 = rules 1–6)**: GOLD passes; measured on N50 (19 cos) and a REG sample
-(14 cos); one score worse, HINDUNILVR headline_fill (cause in `merge_years`/`pick_row`, see below; the LEAD decides).
-Commits after `bf4ce6e` (rules 2c, 7, 8 = batch 2) are WIP: measuring next, not part of the READY batch.
+**Branch:** `claude/c-rows-153202` (worktree `c-rows-153202`), **rebased 2026-11-28 onto `loop/integration` `a2ec070`**
+(A, LEAD fixes, B merged; no conflicts; pre-rebase tip kept as `backup/c-rows-pre-rebase-1`). Rebased hashes: rules 1–6
+end at `7cd4047`; rules 2c, 7, 8 at `c5df3a9`.
+**Last checkpoint:** `c5df3a9` (rules 1–8; rule 8 now judges the word after `glyphs.repair`; `pytest dev/tests` 71 pass).
+**Status:** WIP: measuring rules 1–8 on the rebased branch against `loop/integration` (`a2ec070`) on the same companies
+(N50 19, REG 19, GOLD), and the statement-location diff over all cached N50+REG reports. The counts below are from
+before the rebase (against the C0.4 snapshots, old scoreboard rules); they will be replaced.
 
 ## Baseline pattern survey (N50 junk_rows 338, from the C0.4 snapshots)
 | Pattern | N50 rows | Owner |
