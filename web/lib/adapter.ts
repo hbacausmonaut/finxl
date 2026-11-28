@@ -8,6 +8,7 @@ import {
   type CellStatus,
   type FiscalYear,
   type Group,
+  type Proof,
   type RowDef,
   type Scope,
   type ScopeBook,
@@ -32,6 +33,8 @@ export interface ApiRow {
   group: YearMap<{ ok: boolean; members: Array<[number, number]>; signed?: boolean }>
   labelOk: boolean
   junk?: string
+  proof?: YearMap<Proof>
+  proofWhy?: YearMap<string>
   restated?: YearMap<{ own: number; newest: number; newestFy: number }>
   epsFlag?: YearMap<string>
   epsExpect?: YearMap<number>
@@ -69,6 +72,8 @@ function scopeBook(run: ApiRun, scope: Scope): ScopeBook {
     sheets: {},
     values: {},
     status: {},
+    proof: {},
+    proofWhy: {},
     groups: {},
     src: {},
     restatements: {},
@@ -84,6 +89,8 @@ function scopeBook(run: ApiRun, scope: Scope): ScopeBook {
     const rows: RowDef[] = []
     const values: Record<string, Record<FiscalYear, number>> = {}
     const status: Record<string, Record<FiscalYear, CellStatus>> = {}
+    const proof: Record<string, Record<FiscalYear, Proof>> = {}
+    const proofWhy: Record<string, Record<FiscalYear, string>> = {}
     const groups: Record<string, Record<FiscalYear, Group>> = {}
     const srcs: Record<string, Record<FiscalYear, FiscalYear>> = {}
     let underEps = false
@@ -108,6 +115,8 @@ function scopeBook(run: ApiRun, scope: Scope): ScopeBook {
       if (r.header) return
       values[id] = byYear(r.values, (v) => v)
       status[id] = byYear(r.status, (v) => v as CellStatus)
+      proof[id] = byYear(r.proof, (v) => v)
+      proofWhy[id] = byYear(r.proofWhy, (v) => v)
       groups[id] = byYear(r.group, (g) => ({ ok: g.ok, members: g.members.map(([m, s]) => [String(m), s < 0 ? -1 : 1] as [string, 1 | -1]) }))
       srcs[id] = byYear(r.src, (v) => v)
       for (const [y, x] of Object.entries(r.restated ?? {}))
@@ -119,6 +128,8 @@ function scopeBook(run: ApiRun, scope: Scope): ScopeBook {
     book.sheets[kind] = { kind, title: st.title, rows } satisfies SheetData
     book.values[kind] = values
     book.status[kind] = status
+    book.proof[kind] = proof
+    book.proofWhy[kind] = proofWhy
     book.groups[kind] = groups
     book.src[kind] = srcs
   }

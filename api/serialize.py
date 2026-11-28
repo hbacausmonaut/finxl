@@ -7,9 +7,11 @@ in JSON; load_engine() turns them back into ints.
 import ar_extract
 import finxl
 import quality
+import tieouts
 
 KIND_OF = {v: k for k, v in ar_extract.KINDS.items()}
-YEAR_MAPS = ("values", "prio", "status", "src", "group", "own", "newest", "newest_src", "eps_flag", "eps_expect")
+YEAR_MAPS = ("values", "prio", "status", "src", "group", "own", "newest", "newest_src", "eps_flag", "eps_expect",
+             "proof", "proof_why")
 
 
 def _is_total(kind, label):
@@ -51,10 +53,12 @@ def _row(kind, r):
     }
     if r.get("junk"):
         out["junk"] = r["junk"]
+    if r.get("proof"):  # Phase 3 cell status (tieouts.py): "green" / "amber" / "red", and why
+        out["proof"], out["proofWhy"] = r["proof"], r.get("proof_why", {})
     # A restatement: the year's own report printed a different figure than the newest report.
     own, newest = r.get("own", {}), r.get("newest", {})
     alt = {y: {"own": own[y], "newest": newest[y], "newestFy": r["newest_src"][y]}
-           for y in own if y in newest and abs(own[y] - newest[y]) > 0.011}
+           for y in own if y in newest and not tieouts.reports_agree(own[y], newest[y])}
     if alt:
         out["restated"] = alt
     if r.get("eps_flag"):
@@ -82,6 +86,9 @@ def run_payload(run, eng, reports):
             "quality": s.get("quality"),
         })
     q = finxl.quality_totals(eng["sources"])
+    proof = tieouts.counts_from_sources(eng["sources"])
+    if proof["cells"]:
+        q["proof"] = proof
     return {
         "id": run["id"],
         "request": {"symbol": run["symbol"], "from": run["from_fy"], "to": run["to_fy"], "scope": run["scope"],

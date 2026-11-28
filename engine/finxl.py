@@ -638,6 +638,9 @@ NUM_FMT = '#,##0.00;(#,##0.00);"-"'
 FLAG_FAIL = "FFF2A8"   # yellow: a total that doesn't add up
 FLAG_LABEL = "FCD5B4"  # orange: a line-item name that looks garbled
 FLAG_EDIT = "DDEBF7"   # blue: a figure the reader corrected in FinXL
+# Phase 3 cell status (tieouts.py): proved / one source only / a conflict or unit unclear
+PROOF_FILL = {"green": "E2EFDA", "amber": "FFF2CC", "red": "FFC7CE"}
+PROOF_FONT = {"green": "375623", "amber": "9C5700", "red": "C00000"}  # total rows keep their grey fill
 _ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
@@ -686,19 +689,29 @@ def write_statement_sheet(wb, name, title, rows, years, months=None, marks=None)
             elif tot:
                 vc.fill = _fill(DGREY)
                 vc.font = _font(bold=True, color=NAVY)
+            proof = (r.get("proof") or {}).get(y) if v is not None else None
+            if proof and (i - 3, y) not in marks:
+                if tot:
+                    vc.font = _font(bold=True, color=PROOF_FONT[proof])
+                else:
+                    vc.fill = _fill(PROOF_FILL[proof])
             if (i - 3, y) in marks:
                 was = marks[(i - 3, y)]
                 was = "blank" if was is None else f"{was:,.2f}"
                 vc.fill = _fill(FLAG_EDIT)
                 vc.comment = Comment(f"Corrected by the reader in FinXL. Extracted figure: {was}.", "FinXL")
             elif v is not None and (r.get("eps_flag") or {}).get(y):
-                vc.fill = _fill(FLAG_FAIL)
+                if not (proof and tot):
+                    vc.fill = _fill(PROOF_FILL["red"] if proof else FLAG_FAIL)
                 vc.comment = Comment(r["eps_flag"][y], "DocFetcher")
             elif v is not None and r.get("status", {}).get(y) == "fail":
-                vc.fill = _fill(FLAG_FAIL)
+                if not (proof and tot):
+                    vc.fill = _fill(PROOF_FILL["red"] if proof else FLAG_FAIL)
                 vc.comment = Comment(f"This total does not equal the lines above it in the FY{r['src'][y]} "
                                      "annual report as read. A figure here or above may be misread: "
                                      "check against the PDF (pages on the Sources sheet).", "DocFetcher")
+            elif proof == "red":
+                vc.comment = Comment(f"Red: {r['proof_why'][y]}. Check against the PDF.", "FinXL")
         rownum.append((norm_label(r["label"]), i, r["values"]))
     ws.freeze_panes = "B3"
     ws.sheet_view.showGridLines = False
@@ -939,8 +952,9 @@ def quality_line(sources):
         return "-"
     s = f"{100.0 * t['confirmed'] / t['cells']:.1f}% of figures confirmed by the reports' own totals"
     if t["failed_totals"] or t["bad_labels"] or t["junk_rows"] or t["eps_flags"]:
-        s += (f"; {t['failed_totals']} total(s) to check (yellow), {t['bad_labels']} label(s) and "
-              f"{t['junk_rows']} junk row(s) to check (orange), {t['eps_flags']} EPS figure(s) off (yellow)")
+        c = "red" if any((x.get("quality") or {}).get("proof_red") is not None for x in sources) else "yellow"
+        s += (f"; {t['failed_totals']} total(s) to check ({c}), {t['bad_labels']} label(s) and "
+              f"{t['junk_rows']} junk row(s) to check (orange), {t['eps_flags']} EPS figure(s) off ({c})")
     return s + " (see Quality sheet)"
 
 
@@ -957,18 +971,28 @@ def write_quality_sheet(wb, sources):
     hdr(ws, 1, 8, "Quality checks: do the figures add up in the annual report itself?")
     t = quality_totals(sources)
     pct = 100.0 * t["confirmed"] / t["cells"] if t["cells"] else 0.0
+    pg = {k: sum((s.get("quality") or {}).get(f"proof_{k}", 0) for s in sources) for k in ("green", "amber", "red")}
+    yellow = "red" if sum(pg.values()) else "yellow"  # with cell status, conflicts are red
     notes = [
         f"Figures confirmed by the report's own totals: {t['confirmed']:,} of {t['cells']:,} ({pct:.1f}%)",
-        f"Totals that don't add up: {t['failed_totals']} of {t['totals']} (yellow cells on the statement sheets)",
+        f"Totals that don't add up: {t['failed_totals']} of {t['totals']} ({yellow} cells on the statement sheets)",
         f"Line-item names that look garbled: {t['bad_labels']} (orange cells)",
         f"Junk rows (headings, page strips, symbol codes, repeated words): {t['junk_rows']} (orange cells)",
         f"EPS checked against profit ÷ shares: {t['eps_checked']} figures, {t['eps_flags']} off by a factor of 5 or "
-        "more (yellow cells)",
+        f"more ({yellow} cells)",
         "A figure is confirmed when it is part of a total (or profit line) that adds up exactly as printed. "
         "Unconfirmed is not wrong: lines like EPS are not part of any total (EPS has its own check above).",
     ]
+    if sum(pg.values()):  # Phase 3 cell colours (tieouts.py)
+        n = sum(pg.values())
+        tie = {k: sum((s.get("quality") or {}).get(k, 0) for s in sources) for k in ("tieouts_ok", "tieouts_conflict")}
+        notes.insert(0, f"Cell colours: green = proved by a total, a tie-out between statements or two reports "
+                        f"agreeing: {pg['green']:,} ({100.0 * pg['green'] / n:.1f}%); amber = one source only: "
+                        f"{pg['amber']:,}; red = a conflict or unit unclear: {pg['red']:,}. Tie-outs (P&L profit = "
+                        f"cash flow's starting profit, closing cash = balance sheet cash, assets = equity and "
+                        f"liabilities): {tie['tieouts_ok']} hold, {tie['tieouts_conflict']} conflict.")
     for i, n in enumerate(notes, 2):
-        ws.cell(row=i, column=1, value=n).font = _font(bold=i < 7, color=NAVY)
+        ws.cell(row=i, column=1, value=n).font = _font(bold=i < 2 + len(notes) - 1, color=NAVY)
     head = 2 + len(notes) + 1
     col_hdr(ws, head, ["FY", "Statement", "Scope", "Figures", "Confirmed", "% confirmed",
                        "Totals not adding up", "Garbled labels", "Junk rows", "EPS off"])
@@ -1095,6 +1119,8 @@ def run(ticker, start_year, end_year, scope="consolidated", ai=None, out_dir=Non
             src["quality"]["eps_flags"] = src["quality"].get("eps_flags", 0) + (st == "flag")
             if st == "flag":
                 log(f"  {scope_} FY{y}: EPS check: {eps_row['eps_flag'][y]}")
+    import tieouts  # Phase 3 cell status: green / amber / red on every figure (agent E)
+    tieouts.apply(merged, per_key, sources, scopes)
 
     os.makedirs(out_dir, exist_ok=True)
     out_path = os.path.join(out_dir, f"{ticker}_Financials_FY{years[0]}-FY{years[-1]}.xlsx")
