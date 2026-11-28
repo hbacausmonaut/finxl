@@ -1,6 +1,7 @@
 # Agent E: Cross-checks (CHAT_HANDOFF item 8, PARSER_PLAN Phase 3)
 
-**State: READY** (rebased on `loop/integration` 687c1c4; no tags needed, so it can merge before D's wave 2)
+**State: READY** (LEAD review fixes done; rebased on `loop/integration` a2ec070 = A + LEAD fixes + B; no tags
+needed, so it can merge before D's wave 2)
 
 ## Task
 PARSER_PLAN Phase 3, working with or without D's row tags: tie-outs between statements, two-report
@@ -8,7 +9,21 @@ agreement, green / amber / red status on every figure in `run.json`, the Excel a
 
 ## Checkpoints
 - `d79c44a` E C3.1: `engine/tieouts.py`, the run() hook, Excel colours + Quality legend, serialize fields, web, tests
-- `182efa3` E C3.2: tie-out fixes from hand-checked reds (discontinued ops; a second "Total assets" line)
+- `be60413` E C3.2: tie-out fixes from hand-checked reds (discontinued ops; a second "Total assets" line)
+- `6ad443b` E C3.3: LEAD review fixes 1–5 (below)
+
+## LEAD review fixes (C3.3)
+1. Closing cash is green only when it equals BS cash (± other bank balances, or less an identified overdraft line).
+   A CF reconciliation line equal to BS cash proves that line and BS cash, not closing cash.
+2. One rule for "two reports agree" and Restated: `tieouts.reports_agree` (|own − newest| ≤ 0.011), which
+   `serialize._row` now calls, so a cell can never be both.
+3. Profit tie-out that differs only in sign ("Loss before tax" unsigned vs bracketed): no verdict.
+4. Closing cash above BS cash by exactly a held-for-sale / disposal-group / current-investments row (BS, or the CF
+   lines below closing cash): no verdict. (`norm_label` drops "for", so the pattern is `held (for )?sale`.)
+5. Web: the colour bar, tooltip and aria text only in the values view. Excel: total rows keep their grey fill
+   and show the status as the font colour (green / amber / red); `quality_line` says "red" instead of
+   "yellow" when the run has cell status.
+Tests for 1–4 and the Excel total-row look are in `dev/tests/test_tieouts.py`.
 
 ## What it does
 - **Tie-outs** per scope and year: P&L profit = CF starting profit (PBT or PAT; also continuing + discontinued);
@@ -28,9 +43,9 @@ agreement, green / amber / red status on every figure in `run.json`, the Excel a
   **D: please confirm the tag field is `row["tag"]`**; if it is named otherwise, it's a one-line change in `find_row`/`cf_start`.
 
 ## Files changed (all within ownership)
-- new `engine/tieouts.py`, new `dev/tests/test_tieouts.py` (19 tests)
-- `engine/finxl.py`: `PROOF_FILL` colours and the cell fills/comments in `write_statement_sheet`; legend line +
-  "red/yellow" wording in `write_quality_sheet`; **in `run()` only 2 lines** (`import tieouts` + `tieouts.apply(...)`)
+- new `engine/tieouts.py`, new `dev/tests/test_tieouts.py` (24 tests)
+- `engine/finxl.py`: `PROOF_FILL` / `PROOF_FONT` colours and the cell fills/comments in `write_statement_sheet`; legend line +
+  "red/yellow" wording in `write_quality_sheet` and `quality_line` (approved by the LEAD); **in `run()` only 2 lines** (`import tieouts` + `tieouts.apply(...)`)
   right after the EPS-check loop, well after A's scale-guard / standalone-fallback block. Old runs with no
   status (engine.json from before) keep the old yellow cells and no legend.
 - `api/serialize.py`: `proof`/`proof_why` in `YEAR_MAPS`, `proof`/`proofWhy` on each row, `quality.proof` totals
@@ -49,18 +64,20 @@ and in `aggregate`: `green_pct = round(100 * Σ proof_green / Σ proof_cells, 1)
 figures (one per row × year), counted under the report each figure came from, reports in the set's year range.
 (`tieouts.counts(merged, scope, years)` gives the same from `merged` directly.)
 
-## Numbers (consolidated, cached reports, --workers 1, run 2026-11-27 after rebase)
+## Numbers (consolidated, cached reports, --workers 1, run 2026-11-28 on a2ec070 + C3.3)
 | Set | cells | green | amber | red |
 |---|---|---|---|---|
 | GOLD (5) | 1,778 | 1,752 (98.5%) | 24 | 2 |
-| N50 sample (RELIANCE, TCS, HINDUNILVR, ASIANPAINT, LT, SUNPHARMA, ONGC, TITAN) | 11,536 | 11,182 (96.9%) | 285 | 69 |
+| N50 sample (RELIANCE, TCS, HINDUNILVR, ASIANPAINT, LT, SUNPHARMA, ONGC, TITAN) | 11,586 | 11,227 (96.9%) | 289 | 70 |
 
-Tie-outs on the N50 sample: 382 cells proved by a tie-out, 1 conflict. **No existing score changed**: every
-company's headline fill, scale errors, split/junk/sparse rows and confirmed cells equal `GOLD_latest` /
-`N50_latest`; GOLD gold check PASS (1 of 15 differ: Symphony, known). `pytest dev/tests`: 19 passed.
+Tie-outs on the N50 sample: 382 cells proved by a tie-out, 1 conflict (SUNPHARMA FY2017, real). Compared with
+C3.2: RELIANCE −2 and TITAN −1 green (stricter closing-cash / tolerance rules); ASIANPAINT +50 cells come from B's merge.
+**No existing score changed:** same branch, same companies, run once with `tieouts.apply` switched off → every
+set score identical (GOLD and N50 sample). GOLD gold check PASS (1 of 15 differ: Symphony, known).
+`pytest dev/tests`: 71 passed. `npx tsc --noEmit` and eslint clean.
 
 ## Reds checked by hand
-N50 reds: 67 footing fails (quality.py's existing "totals that don't add up", yellow before), 1 EPS, 1 tie-out.
+N50 reds (C3.2 run): 67 footing fails (quality.py's existing "totals that don't add up", yellow before), 1 EPS, 1 tie-out.
 - **Tie-out, real:** SUNPHARMA FY2017 BS has two "TOTAL ASSETS" rows; 32,953.65 is a misread line (the other,
   61,410.24, ties). The Summary picks the wrong one, so red is right.
 - **Tie-out, false, fixed in C3.2:** RELIANCE FY2022–23 P&L PBT (continuing) ≠ CF PBT (total incl. discontinued,
@@ -74,11 +91,9 @@ N50 reds: 67 footing fails (quality.py's existing "totals that don't add up", ye
   assets adds up too (22,812 + 92,131) but fails because a line below it fails. **Suggest a Phase 4 pattern:
   quality.py footing false fails** ("Less:" lines, carried/brought-forward OCI, cash-closing with FX effect).
 
-## Requests to the LEAD
-1. `quality_line()` (Summary sheet "Quality" line, in `write_workbook`, not my code) still says "(yellow)" for
-   failing totals and EPS; with status they are red. One-word change, if you agree.
-2. Web: the status is computed on the restated figures; in "as-reported" mode a restated cell shows the old
-   figure with the restated cell's status (amber, "restated …"), which is right in most cases. Fine for now?
+## Open question for the LEAD
+- Web: the status is computed on the restated figures; in "as-reported" mode a restated cell shows the old
+  figure with the restated cell's status (amber, "restated …"). Fine for now?
 
 ## Usage
 Not measured per chunk (usage file not read in this worktree). Runs: GOLD ~2.5 min + gold check, 8 N50 ~10 min.
