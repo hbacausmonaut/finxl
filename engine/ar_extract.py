@@ -76,11 +76,19 @@ FOOTER_RE = re.compile(r"as\s+per\s+our\s+report|for\s+and\s+on\s+behalf|in\s+te
                        r"|chartered\s+accountants|firm\s+reg(n|istration)\.?\s+no|membership\s+no", re.I)
 
 UNIT_RE = re.compile(r"(?:₹|rs\.?|inr|`|₹)\s*(?:in\s+)?(crores?|lakhs?|lacs?|millions?|thousands?|['‘’]000)"
-                     r"|(?:in|amount\s+in)\s+(?:₹|rs\.?|inr|`)?\s*(crores?|lakhs?|lacs?|millions?|thousands?|['‘’]000)"
+                     # (a symbol-font ₹ drawn as a letter only when glued to the unit: "Amount in Bcrores")
+                     r"|(?:in|amount\s+in)\s+(?:₹|rs\.?|inr|`|[HJDKCIRLB](?=(?i:crore|lakh|lac|million|thousand)))?\s*"
+                     r"(crores?|lakhs?|lacs?|millions?|thousands?|['‘’]000)"
                      # "₹ / Lakh", "₹/Crore", with ₹ drawn in a symbol font ("H / Lakh", "` / Lakhs")
                      r"|(?:^|(?<=\s))(?:₹|rs\.?|inr|`|[HJDKCIR])\s*/\s*(crores?|lakhs?|lacs?|millions?|thousands?)\b"
                      # abbreviations, only right after a rupee sign: "(All amounts are in ` Mn)", "₹ in Cr."
-                     r"|(?:^|(?<=[\s(]))(?:₹|rs\.?|inr|`)\s*(?:in\s+)?(mn|crs?\.?|lacs?)(?![a-z])", re.I)
+                     r"|(?:^|(?<=[\s(]))(?:₹|rs\.?|inr|`)\s*(?:in\s+)?(mn|crs?\.?|lacs?)(?![a-z])"
+                     # "<unit> of <rupee>": "crores of ₹", "Lakhs of Rupees", "millions of INR", with ₹ in a
+                     # symbol font as a letter before ")" or a lone odd glyph ("crores of ৷)"; glyphs._ODD_SIGN)
+                     # "(H Crore)", "(৷ in lakhs)": a symbol-font ₹ (letter or odd glyph) and the unit in brackets
+                     r"|\(\s*(?:[HJDKCIRL]|[^\x00-\x7e₹é’‘“”–—\s])\s*(?:in\s+)?(crores?|lakhs?|lacs?|millions?|thousands?)\s*\)"
+                     r"|\b(crores?|lakhs?|lacs?|millions?|thousands?)\s+of\s+(?:indian\s+)?"
+                     r"(?:₹|rupees\b|rs\b\.?|inr\b|`|[HJDKCIRL](?=\s*\))|[^\x00-\x7e₹é’‘“”–—\s])", re.I)
 
 NUM_RE = re.compile(r"^\(?-?[\d,]*\d(\.\d+)?\)?\*{0,2}$")
 NIL_TOKENS = {"-", "–", "—", "--", "nil", "Nil"}

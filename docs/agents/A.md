@@ -3,8 +3,24 @@
 **Task 1:** PARSER_PLAN 1.6 (units and scale guard; KAYNES, DIXON, TRENT correct).
 **Task 2:** standalone fallback (approved by chat 2026-11-26): a report with no consolidated statements at all uses its standalone statements in a consolidated run.
 
-**Status:** READY for merge (after the LEAD review fixes): Task 1 (1.6) and Task 2 (standalone fallback), branch tip.
-**Last code checkpoint:** `152b5eb`
+**Task 3 (LEAD follow-up, 2026-11-28):** read "<unit> of <rupee glyph>" generally; scan all cached N50/REG reports for consolidated statements with no unit after `fill_missing_units`, and handle the general phrasings.
+
+**Status:** Tasks 1–2 merged (`687c1c4`). Task 3 READY for merge (branch tip, on top of `loop/integration` `a2ec070`).
+**Last code checkpoint:** `f4c2144` (on top of `loop/integration` `a2ec070`)
+
+## Task 3: unit phrasings (`cc7e92e`, `f4c2144`; `ar_extract.UNIT_RE` only)
+- **HCLTECH FY2020** "(All amounts in crores of ৷)": already read as crore on `loop/integration` (B's glyph repair restores the text and "in crores" matched before). Added the general form anyway: **"<unit> of <rupee>"** ("crores of ₹", "Lakhs of Rupees", "millions of INR", "thousands of Indian Rupees", and ₹ as a symbol-font letter before ")" or a lone odd glyph, the same character class as `glyphs._ODD_SIGN`). Not matched: "lakhs of shares", "millions of units", "crores of Hindustan".
+- **Scan** of all cached N50 + REG reports (989 reports, 105 tickers, HOLDOUT excluded; 924 with consolidated statements): units found crore 1,590 · million 488 · lakh 424 · thousand 197 statements; no report mixes units; 30 reports get their unit from `fill_missing_units`. **12 reports had no unit at all:**
+  | Phrasing | Reports | Now |
+  |---|---|---|
+  | "(H Crore)", "(I crore)", "(H crores)": ₹ as a symbol-font letter, unit in brackets, no "in" | CUMMINSIND 2025–26, INDHOTEL 2025, TATASTEEL 2023–26, TCS 2026 | read (new rule: bracket + rupee letter or odd glyph + unit; "(A Crore)", "(M Crore)" not matched) |
+  | "(Amount in Bcrores, …)": ₹ letter glued to the unit word | KAJARIACER 2025 | read (a rupee letter only when touching the unit word) |
+  | whole rupees, no unit printed | CERA 2017 | unchanged: the scale guard corrects it |
+  | nothing unit-like on the pages | MUTHOOTFIN 2017–18 | unchanged: financial company, out of item 7's scope |
+  All 10 fixed reports print crore, which was also the default, so their **values don't change**; the unit is now read, not assumed.
+- `dev/tests/test_glyphs.py` passes (46).
+- **Full re-scan** (all 989 reports, after the change): only the 9 intended reports changed (None → crore); **no unit that was already read changed**. Still none: CERA 2017, MUTHOOTFIN 2017–18 (as above).
+- **Scores** (`f4c2144`): GOLD (`GOLD_20261129_0002_a-units2`) = baseline (fill 90.8, scale 0/15, split 0, junk 1, confirmed 96.7, gold PASS). REG for the changed companies (`REG_20261129_0011_a-units2`), vs `REG_latest`: CUMMINSIND, TCS identical; INDHOTEL, KAJARIACER, TATASTEEL, HCLTECH junk −1 each (most likely from the other merges on `loop/integration`); fill, scale (0 everywhere), split, sparse and confirmed identical. Nothing worse.
 
 ## Task 1: what changed (on top of the WIP scale guard `e40aedf`)
 - `ar_extract.UNIT_RE`: abbreviations right after a rupee sign: "(All amounts are in \` Mn …)", "₹ in Cr." (`detect_unit` maps `mn` → million, `cr` → crore).
