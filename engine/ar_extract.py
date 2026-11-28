@@ -83,7 +83,23 @@ UNIT_RE = re.compile(r"(?:₹|rs\.?|inr|`|₹)\s*(?:in\s+)?(crores?|lakhs?|lacs?
                      r"|(?:^|(?<=[\s(]))(?:₹|rs\.?|inr|`)\s*(?:in\s+)?(mn|crs?\.?|lacs?)(?![a-z])", re.I)
 
 POLICY_RE = re.compile(r"\s*(summary\s+of\s+)?(significant|material)\s+accounting\s+policies\b", re.I)
-CARRIED_RE = re.compile(r"\s*(carried|brought)\s+(forward|over)\b", re.I)
+# a page-break marker only ("Carried forward", "Brought forward - Other comprehensive income"),
+# not a line item such as "Brought forward losses set off"
+CARRIED_RE = re.compile(r"\s*(carried|brought)\s+(forward|over)\s*($|[-–:]|\(?(from|to)\s+(the\s+)?(previous|next|last)\s+page)", re.I)
+
+
+def header_date_line(tokens):
+    """
+    A column-header line whose only numbers are years, with two dates ("March 31, Flows changes March
+    2023 2022") or nothing but header words: its years are never amounts. A line item that mentions
+    one month ("Dividend for year ended March 2024 | 2021 | 1998") is not one.
+    """
+    nums = [t for t in tokens if NUM_RE.match(t)]
+    if not nums or not all(YEAR_RE.fullmatch(t) for t in nums):
+        return False
+    months = sum(1 for t in tokens if MONTH_WORD_RE.fullmatch(t))
+    words = " ".join(t for t in tokens if not NUM_RE.match(t))
+    return months >= 2 or (months >= 1 and is_column_header(words))
 NUM_RE = re.compile(r"^\(?-?[\d,]*\d(\.\d+)?\)?\*{0,2}$")
 NIL_TOKENS = {"-", "–", "—", "--", "nil", "Nil"}
 NOTE_RE = re.compile(r"^\d{1,2}(\.\d{1,2})?([A-Za-z]|\([a-zA-Z]+\))?[,&]?$")
@@ -509,6 +525,32 @@ def numeric_count(words):
     return sum(1 for w in words if NUM_RE.match(w[4]) and len(w[4]) >= 3)
 
 
+def keep_near_labelled(raw, cands, dist, near=4):
+    """
+    raw: [(vpage, kind, scope or None, weak)], cands: {(scope, kind): [vpage, ...]} (scopes
+    already inferred for the unlabelled ones), dist(i, j): page distance. When a scope has a
+    labelled set (two kinds within `near` pages), an unlabelled candidate of that scope farther
+    than `near` from all its labelled pages is not its statement (a subsidiary's accounts);
+    it goes to the other scope only if that scope has no labelled set.
+    """
+    explicit = {i for i, _, sc, _ in raw if sc}
+    labelled = {s: [(i, k) for i, k, sc, _ in raw if sc == s] for s in ("standalone", "consolidated")}
+    has_set = {s: any(k1 != k2 and dist(i1, i2) <= near for i1, k1 in lab for i2, k2 in lab)
+               for s, lab in labelled.items()}
+    out, moved = {}, []
+    for key, c in cands.items():
+        keep = c
+        if has_set[key[0]]:
+            keep = [x for x in c if x in explicit or min(dist(x, a) for a, _ in labelled[key[0]]) <= near]
+            other = "standalone" if key[0] == "consolidated" else "consolidated"
+            if not has_set[other]:
+                moved += [(x, key[1], other) for x in c if x not in keep]
+        out[key] = list(keep)
+    for x, kind, scope in moved:
+        out.setdefault((scope, kind), []).append(x)
+    return {k: sorted(set(v)) for k, v in out.items()}
+
+
 def locate_statements(doc):
     """
     Returns {("consolidated"|"standalone", kind): [vpage, ...]}.
@@ -628,22 +670,15 @@ def locate_statements(doc):
     # labelled summary table in the MD&A ("Standalone Cash Flow statement:").
     # A dropped statement goes to the other scope (MOTHERSON: the plain "BALANCE SHEET" set is
     # the standalone one, nearer the labelled consolidated pages than the MD&A's standalone table).
-    explicit = {i for i, _, sc, _ in raw if sc}
-    labelled = {s: [(i, k) for i, k, sc, _ in raw if sc == s] for s in ("standalone", "consolidated")}
-    has_set = {s: any(k1 != k2 and abs(i1 - i2) <= 4 for i1, k1 in lab for i2, k2 in lab)
-               for s, lab in labelled.items()}
-    moved = []
-    for key, c in list(cands.items()):
-        if has_set[key[0]]:
-            keep = [x for x in c if min(abs(x - a) for a, _ in labelled[key[0]]) <= 4]
-            other = "standalone" if key[0] == "consolidated" else "consolidated"
-            if not has_set[other]:
-                moved += [(x, key[1], other) for x in c if x not in keep and x not in explicit]
-            cands[key] = keep
-    for x, kind, scope in moved:
-        cands.setdefault((scope, kind), []).append(x)
-    for key in cands:
-        cands[key] = sorted(set(cands[key]))
+    # Distance in physical pages (a spread is one sheet), not counting the pages of a
+    # Statement of Changes in Equity between them (it can run 2-3 pages before the cash flow).
+    soce = sorted({vps[k][0] for k in cache if any(SOCE_RE.search(t) for t in cache[k][1][:6])})
+
+    def dist(i, j):
+        a, b = sorted((vps[i][0], vps[j][0]))
+        return b - a - sum(1 for s in soce if a < s < b)
+
+    cands = keep_near_labelled(raw, cands, dist)
 
     # The three statements of one scope sit together (BS, P&L, cash flow within a few
     # pages). Highlights pages and MD&A tables elsewhere can carry the same headings,
@@ -1047,8 +1082,7 @@ def parse_page(doc, vp, force_cols=None):
         if CARRIED_RE.match(text):
             continue  # page-break line repeating the running total: "Carried forward - Other comprehensive income"
         nums = [w[4] for w in ln if NUM_RE.match(w[4])]
-        if nums and all(YEAR_RE.fullmatch(n) for n in nums) and \
-                any(MONTH_WORD_RE.fullmatch(w[4]) for w in ln):
+        if header_date_line([w[4] for w in ln]):
             continue  # a column-header date line ("March 31, ... March 2023 2022"): its years are not amounts
         label_words, vals = [], [None] * len(cols)
         has_val = False
@@ -1076,12 +1110,8 @@ def parse_page(doc, vp, force_cols=None):
             if note_cols and NOTE_RE.match(w[4]) and \
                     any(abs((w[0] + w[2]) / 2 - nc) <= 12 for nc in note_cols):
                 continue  # note reference
-            fixed = glyphs.repair(w[4]) if LEGACY_GLYPHS.search(w[4]) else w[4]
-            if len(LEGACY_GLYPHS.findall(fixed)) * 2 > len(fixed):
-                # bilingual reports: Hindi in a legacy font extracts as Latin-1 garbage. A word with a
-                # single odd glyph among Latin letters is a ligature ("ƪnancial" = "financial"), kept
-                # for glyph repair
-                continue
+            if legacy_word(w[4]):
+                continue  # bilingual reports: Hindi in a legacy font extracts as Latin-1 garbage
             label_words.append(w)
         label = " ".join(w[4] for w in label_words).strip()
         if not label and not has_val:
@@ -1139,6 +1169,12 @@ def header_month(tokens, i):
     dm = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](?:19|20)\d{2}", t)
     mm = int(dm.group(2)) if dm else MONTHS.get(t.lower().strip(".,")[:3])
     if not mm or not 1 <= mm <= 12:
+        return None
+    # the start of a period range ("1st January 2024 to 31st March 2025", a 15-month period):
+    # only its end date is a period end
+    after = [x.lower().strip(".,") for x in tokens[i + 1:i + 4]]
+    if any(x in ("to", "-", "–", "till", "upto") for x in after) and \
+            any(MONTH_WORD_RE.fullmatch(x) or re.fullmatch(r"\d{1,2}[/.-]\d{1,2}[/.-](19|20)\d{2}", x) for x in tokens[i + 2:]):
         return None
     near = [tokens[k] for k in (i - 1, i + 1) if 0 <= k < len(tokens)]
     day1 = dm.group(1) in ("1", "01") if dm else any(re.fullmatch(r"0?1(st)?[,.]?", x, re.I) for x in near)
@@ -1265,13 +1301,15 @@ def resolve_columns(part, prev=None):
 STATEMENT_NAME_RE = re.compile(r"(the\s+)?((consolidated|standalone)\s+)?statement\s+of\s+profit\s+(and|&)\s+loss"
                                r"(\s+account)?", re.I)
 WRAP_TAIL_RE = re.compile(r"\b(and|of|for|on|in|to|through|than|or|by|from|with|the|&)$|[,/–-]$", re.I)
+PREP_TAIL_RE = re.compile(r"\b(of|for|on|in|to|through|than|by|from|with|the)$", re.I)
 WRAP_HEAD_RE = re.compile(r"(and|or|of|to|in|for|from|with|than|through)\b|\((refer|see|net|including|excluding|of|on|in|for)\b")
 
 
 def merge_wrapped(rows):
     """Join labels that wrapped onto two lines."""
     out = []
-    for r in rows:
+    for ri, r in enumerate(rows):
+        nxt = rows[ri + 1] if ri + 1 < len(rows) else None
         if out:
             p = out[-1]
             plab = strip_note_refs(p["label"])  # test the wording without "... Through Other 14.3"
@@ -1280,8 +1318,10 @@ def merge_wrapped(rows):
             # rows): "PROFIT BEFORE ... FROM CONTINUING" / "14,047 14,081" / "OPERATIONS"
             vy = p.get("_val_y")
             if vy is not None and not r["has_val"] and r["label"] and not ENUM_RE.match(r["label"]) \
-                    and "y" in r and p["_lab_y"] + 0.25 * p["h"] < vy < r["y"] - 0.25 * p["h"] \
-                    and r["y"] - p["_lab_y"] <= 1.4 * p["h"] and (r["x0"] or 0) >= (p["x0"] or 0) - 2:
+                    and "y" in r and abs(vy - (p["_lab_y"] + r["y"]) / 2) <= 0.2 * p["h"] \
+                    and r["y"] - p["_lab_y"] <= 1.4 * p["h"] and (r["x0"] or 0) >= (p["x0"] or 0) - 2 \
+                    and not (nxt and not nxt["label"] and nxt["has_val"]):
+                # (centred only: with bottom-aligned cells the next label has its own amounts below it)
                 p["label"] += " " + r["label"]
                 p.pop("_val_y")
                 continue
@@ -1297,7 +1337,10 @@ def merge_wrapped(rows):
             # subsequently to" / "profit or loss", "Other comprehensive income" / "(including share of ...)"
             if not p["has_val"] and not r["has_val"] and p["label"] and r["label"] \
                     and not re.search(r"attributable\s+to\s*:?$|:$", plab, re.I) and not ENUM_RE.match(r["label"]) \
-                    and (WRAP_TAIL_RE.search(plab) or p["label"].count("(") > p["label"].count(")")
+                    and (PREP_TAIL_RE.search(plab) or p["label"].count("(") > p["label"].count(")")
+                         # "and" / "," at the end of a heading is a wrap only when the next line goes
+                         # on in lowercase or indented: "Exceptional items and" / "Tax expense" are two
+                         or (WRAP_TAIL_RE.search(plab) and (cont or (r["x0"] or 0) > (p["x0"] or 0) + 2))
                          or WRAP_HEAD_RE.match(r["label"])
                          or (cont and (r["x0"] or 0) <= (p["x0"] or 0) + 2)):
                 p["label"] += " " + r["label"]
@@ -1338,6 +1381,15 @@ def merge_wrapped(rows):
 
 
 LEGACY_GLYPHS = re.compile(r"[\u0080-ßà-èê-ɏ]")  # keeps é (Nestlé)
+
+
+def legacy_word(t):
+    """
+    A word of Hindi set in a legacy font (Kruti Dev "foÙkh;"): it keeps its Latin-1/Extended
+    glyph after glyph repair. A ligature glyph in an English word ("ƪnancial") repairs to
+    plain text ("financial") and is kept.
+    """
+    return bool(LEGACY_GLYPHS.search(t)) and bool(LEGACY_GLYPHS.search(glyphs.repair(t)))
 
 # Column-header leftovers: shifted years "OMOQJOR OMOPJOQ", "(Restated)**", "2024-25"
 JUNK_HEADER_RE = re.compile(r"(([M-V]{4}(J[M-V]{2})?|(19|20)\d{2}(-\d{2})?|\(restated\)\**|restated)\s*)+", re.I)
@@ -1479,7 +1531,10 @@ RECON_RE = re.compile(r"^(opening|closing)\s+balance\b|reconciliation\s+(of|betw
                       r"|^balance\s+as\s+at\b|\bnon[\s-]*cash\s+changes\b|^cash\s*flows?\s*(\(net\))?\s*$"
                       # its lines, when the table runs on to a page without its heading (ONGC): borrowings
                       # are never part of the cash and cash equivalents shown under the closing line
-                      r"|^((long|short)[\s-]*term\s+|(non[\s-]*)?current\s+)?borrowings?\b|\bdebentures\b|\bterm\s+loans?\b|\bcommercial\s+papers?\b|\bbonds\b"
+                      # (anchored: "Investment in bonds with original maturity < 3 months" is cash)
+                      r"|^((long|short)[\s-]*term\s+|(non[\s-]*)?current\s+)?borrowings?\b"
+                      r"|^((non[\s-]*|compulsorily\s+|optionally\s+)?convertible\s+|secured\s+|unsecured\s+|redeemable\s+"
+                      r"|rupee\s+|foreign\s+currency\s+|external\s+)*(debentures|terms?\s+loans?|commercial\s+papers?|bonds)\b"
                       r"|^movements?\s+in\s+(current\s+|non[\s-]*current\s+|short[\s-]*term\s+|long[\s-]*term\s+)?borrowings"
                       r"|^movements?\s+in\s+financial\s+liabilities"
                       # its column header, however the words of its two lines interleave:

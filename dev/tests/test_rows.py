@@ -222,3 +222,92 @@ def test_enumerated_line_after_centred_label_is_a_new_item():
                              row("Enterprises and Small Enterprises", y=475.3, x0=732)])
     assert labels(rows) == ["(a) Total Outstanding dues of Micro Enterprises and Small Enterprises",
                             "(b) Total Outstanding dues of creditors other than Micro Enterprises and Small Enterprises"]
+
+
+# ── rule 7: statements of a subsidiary / the other scope ───────────────────────
+def test_consolidated_cash_flow_after_a_long_equity_statement_stays():
+    # plain standalone set on pages 0-2; labelled consolidated BS/P&L on 10-11; equity statement
+    # on 12-15; consolidated cash flow headed only "Cash Flow Statement" on 16
+    raw = [(0, "bs", None, None), (1, "pl", None, None), (2, "cf", None, None),
+           (10, "bs", "consolidated", None), (11, "pl", "consolidated", None), (16, "cf", None, None)]
+    cands = {("standalone", "bs"): [0], ("standalone", "pl"): [1], ("standalone", "cf"): [2],
+             ("consolidated", "bs"): [10], ("consolidated", "pl"): [11], ("consolidated", "cf"): [16]}
+    soce = {12, 13, 14, 15}
+
+    def dist(i, j):
+        a, b = sorted((i, j))
+        return b - a - sum(1 for s in soce if a < s < b)
+
+    out = ax.keep_near_labelled(raw, cands, dist)
+    assert out[("consolidated", "cf")] == [16]
+    assert out[("standalone", "cf")] == [2]
+
+
+def test_subsidiary_statement_far_from_the_labelled_set_is_dropped():
+    raw = [(5, "pl", "standalone", None), (6, "bs", "standalone", None),
+           (40, "pl", None, None), (70, "pl", "consolidated", None), (71, "bs", "consolidated", None)]
+    cands = {("standalone", "pl"): [5], ("standalone", "bs"): [6],
+             ("consolidated", "pl"): [40, 70], ("consolidated", "bs"): [71]}
+    out = ax.keep_near_labelled(raw, cands, lambda i, j: abs(i - j))
+    assert out[("consolidated", "pl")] == [70]
+    assert out[("standalone", "pl")] == [5]   # both scopes labelled: not moved there either
+
+
+def test_bottom_aligned_amounts_are_not_a_centred_wrap():
+    # amounts 4pt below their own label: two separate rows
+    rows = ax.merge_wrapped([row("Trade receivables", y=100), row("", [10.0, 20.0], y=104),
+                             row("Cash and cash equivalents", y=112), row("", [5.0, 6.0], y=116)])
+    assert [(r["label"], r["values"]) for r in rows] == [("Trade receivables", [10.0, 20.0]),
+                                                         ("Cash and cash equivalents", [5.0, 6.0])]
+
+
+# ── rule 8: legacy-font words ─────────────────────────────────────────────────
+def test_hindi_legacy_font_word_dropped_ligature_kept():
+    words = "Revenue foÙkh; from operations".split()
+    assert " ".join(w for w in words if not ax.legacy_word(w)) == "Revenue from operations"
+    words = "Other ƪnancial assets".split()
+    assert [w for w in words if not ax.legacy_word(w)] == words
+
+
+def test_bonds_in_cash_components_kept():
+    rows = [row("Cash and cash equivalents at the end of the year", [10.0, 9.0]),
+            row("Cash and cash equivalents comprise:"),
+            row("Balances with banks", [6.0, 5.0]),
+            row("Investment in bonds with original maturity of less than 3 months", [4.0, 4.0]),
+            row("Total", [10.0, 9.0])]
+    assert ax.trim_cash_flow_tail(rows) == rows
+
+
+def test_borrowing_instruments_after_closing_line():
+    for lab in ("Non Convertible Debentures", "Foreign Currency Term Loan (FCTL)", "Rupee Term Loans",
+                "Commercial Papers", "Foreign Currency Bonds", "Long-term borrowings"):
+        assert ax.RECON_RE.search(lab), lab
+
+
+def test_two_headings_after_a_conjunction_stay_apart():
+    rows = ax.merge_wrapped([row("Exceptional items and", y=100), row("Tax expense", y=112),
+                             row("Current tax", [3.0, 2.0], y=124, x0=60)])
+    assert labels(rows) == ["Exceptional items and", "Tax expense", "Current tax"]
+
+
+def test_heading_wrapped_after_a_preposition_joins():
+    rows = ax.merge_wrapped([row("Item that will not be reclassified to Consolidated Statement of", y=100),
+                             row("Profit and Loss", y=112), row("Remeasurement", [1.0, 2.0], y=124, x0=60)])
+    assert labels(rows)[0] == "Item that will not be reclassified to Consolidated Statement of Profit and Loss"
+
+
+def test_period_range_gives_its_end_month():
+    assert months_of("1st January 2024 to 31st March 2025") == [3]
+    assert months_of("01.01.2024 to 31.03.2025") == [3]
+
+
+def test_header_date_line_vs_line_item_with_a_month():
+    assert ax.header_date_line("March 31, Flows changes March 2023 2022".split())
+    assert ax.header_date_line("As at 31st March 2025 2024".split())
+    assert not ax.header_date_line("Dividend for year ended March 2024 2021 1998".split())
+
+
+def test_brought_forward_line_items_kept():
+    assert not ax.CARRIED_RE.match("Brought forward losses set off")
+    assert ax.CARRIED_RE.match("Carried forward - Other comprehensive income")
+    assert ax.CARRIED_RE.match("Brought forward")
