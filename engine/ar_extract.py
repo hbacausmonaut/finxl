@@ -80,7 +80,11 @@ UNIT_RE = re.compile(r"(?:₹|rs\.?|inr|`|₹)\s*(?:in\s+)?(crores?|lakhs?|lacs?
                      # "₹ / Lakh", "₹/Crore", with ₹ drawn in a symbol font ("H / Lakh", "` / Lakhs")
                      r"|(?:^|(?<=\s))(?:₹|rs\.?|inr|`|[HJDKCIR])\s*/\s*(crores?|lakhs?|lacs?|millions?|thousands?)\b"
                      # abbreviations, only right after a rupee sign: "(All amounts are in ` Mn)", "₹ in Cr."
-                     r"|(?:^|(?<=[\s(]))(?:₹|rs\.?|inr|`)\s*(?:in\s+)?(mn|crs?\.?|lacs?)(?![a-z])", re.I)
+                     r"|(?:^|(?<=[\s(]))(?:₹|rs\.?|inr|`)\s*(?:in\s+)?(mn|crs?\.?|lacs?)(?![a-z])"
+                     # "<unit> of <rupee>": "crores of ₹", "Lakhs of Rupees", "millions of INR", with ₹ in a
+                     # symbol font as a letter before ")" or a lone odd glyph ("crores of ৷)"; glyphs._ODD_SIGN)
+                     r"|\b(crores?|lakhs?|lacs?|millions?|thousands?)\s+of\s+(?:indian\s+)?"
+                     r"(?:₹|rupees\b|rs\b\.?|inr\b|`|[HJDKCIRL](?=\s*\))|[^\x00-\x7e₹é’‘“”–—\s])", re.I)
 
 NUM_RE = re.compile(r"^\(?-?[\d,]*\d(\.\d+)?\)?\*{0,2}$")
 NIL_TOKENS = {"-", "–", "—", "--", "nil", "Nil"}
