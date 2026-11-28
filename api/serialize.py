@@ -58,7 +58,7 @@ def _row(kind, r):
     # A restatement: the year's own report printed a different figure than the newest report.
     own, newest = r.get("own", {}), r.get("newest", {})
     alt = {y: {"own": own[y], "newest": newest[y], "newestFy": r["newest_src"][y]}
-           for y in own if y in newest and abs(own[y] - newest[y]) > 0.011}
+           for y in own if y in newest and not tieouts.reports_agree(own[y], newest[y])}
     if alt:
         out["restated"] = alt
     if r.get("eps_flag"):

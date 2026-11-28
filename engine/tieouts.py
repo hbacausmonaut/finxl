@@ -39,6 +39,14 @@ GREEN, AMBER, RED = "green", "amber", "red"
 RANK = {AMBER: 0, GREEN: 1, RED: 2}
 
 
+RESTATED_TOL = 0.011  # ₹ crore: two reports' figures for one year differ by more than this = a restatement
+
+
+def reports_agree(own, newest):
+    """The one rule for "two reports agree" here and for the restated marker (api/serialize.py)."""
+    return abs(own - newest) <= RESTATED_TOL
+
+
 def close(a, b):
     """Two printings of one figure: equal to the printed rounding (₹ crore, 2 decimals)."""
     return a is not None and b is not None and abs(a - b) <= max(0.011, 1e-4 * max(abs(a), abs(b)))
@@ -60,6 +68,7 @@ PROFIT_RX = re.compile(r"^(net )?(profit|loss|profit loss|loss profit)\b")
 OPENING_RX = re.compile(r"beginning|opening|start")
 OVERDRAFT_RX = re.compile(r"overdraft|cash credit")
 DISCONTINUED_RX = re.compile(r"discontinu")
+EXPLAINS_CASH_GAP_RX = re.compile(r"held (for )?sale|disposal group|^(other )?current investments")  # norm_label drops "for"
 
 
 def _rownum(rows):
@@ -140,6 +149,8 @@ def tie_profit(pl, cf, y):
         return None
     if disc:  # the CF may start from total PBT while the P&L shows discontinued operations only net of tax
         return None
+    if close(abs(pl[pi]["values"][y]), abs(v)):  # "Loss before tax" printed unsigned on one side: can't tell
+        return None
     return "conflict", [(pl, pi, y), (cf, ci, y)], \
         f"P&L {pl[pi]['label']!r} {pl[pi]['values'][y]:,.2f} ≠ cash flow {cf[ci]['label']!r} {v:,.2f}"
 
@@ -158,21 +169,27 @@ def tie_cash(bs, cf, y):
     if oi is not None and close(c, b + bs[oi]["values"][y]):
         return "ok", cells + [(bs, oi, y)], "equals the balance sheet's cash plus other bank balances"
     # the CF's own reconciliation below the closing figure: "Cash and cash equivalents as per balance sheet",
-    # "Less: bank overdraft", ...
+    # "Less: bank overdraft", ... Closing cash is proved only when it equals BS cash less an identified
+    # overdraft line; a reconciliation line equal to BS cash proves that line and BS cash, not closing cash.
     tail = [j for j in range(ci + 1, min(len(cf), ci + 16)) if cf[j]["values"].get(y) is not None]
     for j in tail:
-        nl = finxl.norm_label(cf[j]["label"])
         w = cf[j]["values"][y]
-        if close(w, b):
-            return "ok", cells + [(cf, j, y)], f"the balance sheet's cash appears in the cash flow ({cf[j]['label']!r})"
-        if OVERDRAFT_RX.search(nl) and (close(c, b - abs(w)) or close(c, b + w)):
+        if OVERDRAFT_RX.search(finxl.norm_label(cf[j]["label"])) and (close(c, b - abs(w)) or close(c, b + w)):
             return "ok", cells + [(cf, j, y)], f"equals the balance sheet's cash less {cf[j]['label']!r}"
+    for j in tail:
+        if close(cf[j]["values"][y], b):
+            return "ok", [(bs, bi, y), (cf, j, y)],                 f"the balance sheet's cash appears in the cash flow's reconciliation ({cf[j]['label']!r})"
     if not _same_report((bs, bi, y), (cf, ci, y)):
         return None
     extra = bs[oi]["values"][y] if oi is not None else 0.0
     if c < b:  # an overdraft netted in the cash flow but not printed on its face: can't tell
         return None
     if c > b + max(extra, 0) and not close(c, b + max(extra, 0)):
+        # cash held for sale, or current investments counted as cash equivalents: a known difference
+        gaps = {c - b, c - b - max(extra, 0)}
+        for rows, nl, w in [(bs, finxl.norm_label(r["label"]), r["values"].get(y)) for r in bs] +                            [(cf, finxl.norm_label(cf[j]["label"]), cf[j]["values"][y]) for j in tail]:
+            if w is not None and EXPLAINS_CASH_GAP_RX.search(nl) and any(close(abs(w), g) for g in gaps):
+                return None
         return "conflict", cells, f"cash flow closing cash {c:,.2f} ≠ balance sheet cash {b:,.2f}"
     return None
 
@@ -243,7 +260,7 @@ def two_reports(row, y):
     nsrc = row.get("newest_src", {}).get(y)
     if own is None or newest is None or nsrc is None or nsrc == y:
         return None
-    return "agree" if close(own, newest) else "restated"
+    return "agree" if reports_agree(own, newest) else "restated"
 
 
 def apply(merged, per_key=None, sources=None, scopes=None):

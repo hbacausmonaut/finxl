@@ -100,6 +100,13 @@ def test_profit_conflict_is_red_only_within_one_report():
     assert proof(m[("consolidated", "cf")], "Profit before tax")[0] == "amber"
 
 
+def test_profit_sign_only_difference_is_no_verdict():
+    # "Loss before tax" printed unsigned in the P&L and bracketed in the cash flow
+    pl = [row("Revenue from operations", 100.0), row("Loss before tax", 20.0), row("Loss for the year", 20.0)]
+    m = book(pl, None, cf_rows(start=("Loss before tax", -20.0)))
+    assert tieouts.apply(m) == []
+
+
 def test_profit_from_continuing_plus_discontinued():
     pl = pl_rows(pbt=100.0) + [row("Profit before tax from discontinued operations", 20.0)]
     m = book(pl, None, cf_rows(start=("Profit before tax", 120.0)))
@@ -142,6 +149,31 @@ def test_cash_with_overdraft_in_cf_reconciliation():
     assert t[0]["result"] == "ok"
 
 
+def test_cash_reconciliation_line_does_not_prove_closing_cash():
+    # a line below closing cash equals BS cash, but closing cash itself equals nothing: only that line and BS cash
+    tail = [row("Cash and cash equivalents as per balance sheet", 50.0)]
+    m = book(None, bs_rows(cash=50.0, other_bank=0.0), cf_rows(closing=44.0, tail=tail))
+    t = [t for t in tieouts.apply(m) if t["check"] == "cash"]
+    assert t[0]["result"] == "ok"
+    cf, bs = m[("consolidated", "cf")], m[("consolidated", "bs")]
+    assert proof(cf, "Cash and cash equivalents at the end of the year")[0] == "amber"
+    assert proof(cf, "Cash and cash equivalents as per balance sheet")[0] == "green"
+    assert proof(bs, "(i) Cash and cash equivalents")[0] == "green"
+
+
+def test_cash_gap_equal_to_held_for_sale_is_no_verdict():
+    bs = bs_rows(cash=50.0, other_bank=0.0) + [row("Assets classified as held for sale", 30.0)]
+    m = book(None, bs, cf_rows(closing=62.0, tail=[row("Cash included in assets held for sale", 12.0)]))
+    assert [t for t in tieouts.apply(m) if t["check"] == "cash"] == []
+    bs = bs_rows(cash=50.0, other_bank=0.0) + [row("Current investments", 12.0)]
+    m = book(None, bs, cf_rows(closing=62.0))
+    assert [t for t in tieouts.apply(m) if t["check"] == "cash"] == []
+    # an unrelated row of the same size explains nothing
+    bs = bs_rows(cash=50.0, other_bank=0.0) + [row("Inventories", 12.0)]
+    m = book(None, bs, cf_rows(closing=62.0))
+    assert [t["result"] for t in tieouts.apply(m) if t["check"] == "cash"] == ["conflict"]
+
+
 def test_cash_lower_than_bs_is_unexplained_not_red():
     # an overdraft netted in the cash flow but not printed: can't tell, so no verdict
     m = book(None, bs_rows(cash=50.0, other_bank=0.0), cf_rows(closing=30.0))
@@ -180,6 +212,19 @@ def test_two_reports_agree_is_green_and_restated_is_amber():
     st, why = proof(pl, "Other expenses")
     assert st == "amber" and why.startswith("restated")
     assert proof(pl, "Finance costs")[0] == "amber"
+
+
+def test_reports_agree_and_restated_share_one_rule():
+    from api import serialize
+    # 0.05 apart on 1,000 is within 0.01% of the figure, but more than the restated marker's 0.011
+    pl = [row("Other expenses", 1000.05, src=Y + 1, own=1000.0, newest=1000.05, newest_src=Y + 1)]
+    tieouts.apply(book(pl))
+    st, why = proof(pl, "Other expenses")
+    assert st == "amber" and why.startswith("restated")
+    assert Y in serialize._row("pl", pl[0])["restated"]
+    pl = [row("Other income", 30.0, src=Y + 1, own=30.0, newest=30.005, newest_src=Y + 1)]
+    tieouts.apply(book(pl))
+    assert proof(pl, "Other income")[0] == "green" and "restated" not in serialize._row("pl", pl[0])
 
 
 def test_footing_and_red_reasons():
@@ -228,9 +273,15 @@ def test_excel_and_run_json(tmp_path):
     wb = load_workbook(out)
     cf = wb[finxl.SHEET_NAMES[("consolidated", "cf")]]
     cell = next(c for c in cf["B"] if c.value == 125.0)
-    assert cell.fill.fgColor.rgb.endswith(finxl.PROOF_FILL["red"]) and "tie-out conflict" in cell.comment.text
+    # "Profit before tax" is a total row: grey fill kept, the status is the font colour
+    assert cell.font.color.rgb.endswith(finxl.PROOF_FONT["red"]) and "tie-out conflict" in cell.comment.text
     pl = wb[finxl.SHEET_NAMES[("consolidated", "pl")]]
     assert next(c for c in pl["B"] if c.value == 1000.0).fill.fgColor.rgb.endswith(finxl.PROOF_FILL["amber"])
+    # total rows keep their grey fill; the status is the font colour
+    bsh = wb[finxl.SHEET_NAMES[("consolidated", "bs")]]
+    tot = next(c for c in bsh["B"] if c.value == 500.0)
+    assert tot.fill.fgColor.rgb.endswith(finxl.DGREY) and tot.font.color.rgb.endswith(finxl.PROOF_FONT["green"])
+    assert "(red)" in finxl.quality_line([{"quality": {**sources[0]["quality"], "failed_totals": 1}}] + sources)
     legend = [c.value for c in wb["Quality"]["A"] if isinstance(c.value, str) and c.value.startswith("Cell colours")]
     assert legend and "red = a conflict" in legend[0]
     r = serialize._row("cf", m[("consolidated", "cf")][1])

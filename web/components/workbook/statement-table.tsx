@@ -158,8 +158,8 @@ export function StatementTable({
                   const status = view.status[row.id]?.[fy]
                   const restated = book.restatements[key]
                   const edited = review.edits[key] !== undefined
-                  // Phase 3 status (tieouts.py); a figure the reader changed is no longer the one that was checked
-                  const proof = edited || value === undefined ? undefined : book.proof[sheet]?.[row.id]?.[fy]
+                  // Phase 3 status (tieouts.py), in the values view only; a figure the reader changed is no longer the one checked
+                  const proof = edited || value === undefined || mode !== "values" ? undefined : book.proof[sheet]?.[row.id]?.[fy]
                   const isSel = selected !== null && cellKey(selected) === key
                   const label = `${row.label}, ${fyLabel(fy)}: ${text || "blank"}${status === "fail" ? ", total does not add up" : status === "ok" ? ", confirmed" : ""}${restated ? ", restated" : ""}${edited ? ", edited" : ""}${proof ? `, ${PROOF_TEXT[proof]}` : ""}`
                   return (

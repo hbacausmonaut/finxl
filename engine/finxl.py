@@ -640,6 +640,7 @@ FLAG_LABEL = "FCD5B4"  # orange: a line-item name that looks garbled
 FLAG_EDIT = "DDEBF7"   # blue: a figure the reader corrected in FinXL
 # Phase 3 cell status (tieouts.py): proved / one source only / a conflict or unit unclear
 PROOF_FILL = {"green": "E2EFDA", "amber": "FFF2CC", "red": "FFC7CE"}
+PROOF_FONT = {"green": "375623", "amber": "9C5700", "red": "C00000"}  # total rows keep their grey fill
 _ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
@@ -690,17 +691,22 @@ def write_statement_sheet(wb, name, title, rows, years, months=None, marks=None)
                 vc.font = _font(bold=True, color=NAVY)
             proof = (r.get("proof") or {}).get(y) if v is not None else None
             if proof and (i - 3, y) not in marks:
-                vc.fill = _fill(PROOF_FILL[proof])
+                if tot:
+                    vc.font = _font(bold=True, color=PROOF_FONT[proof])
+                else:
+                    vc.fill = _fill(PROOF_FILL[proof])
             if (i - 3, y) in marks:
                 was = marks[(i - 3, y)]
                 was = "blank" if was is None else f"{was:,.2f}"
                 vc.fill = _fill(FLAG_EDIT)
                 vc.comment = Comment(f"Corrected by the reader in FinXL. Extracted figure: {was}.", "FinXL")
             elif v is not None and (r.get("eps_flag") or {}).get(y):
-                vc.fill = _fill(PROOF_FILL["red"] if proof else FLAG_FAIL)
+                if not (proof and tot):
+                    vc.fill = _fill(PROOF_FILL["red"] if proof else FLAG_FAIL)
                 vc.comment = Comment(r["eps_flag"][y], "DocFetcher")
             elif v is not None and r.get("status", {}).get(y) == "fail":
-                vc.fill = _fill(PROOF_FILL["red"] if proof else FLAG_FAIL)
+                if not (proof and tot):
+                    vc.fill = _fill(PROOF_FILL["red"] if proof else FLAG_FAIL)
                 vc.comment = Comment(f"This total does not equal the lines above it in the FY{r['src'][y]} "
                                      "annual report as read. A figure here or above may be misread: "
                                      "check against the PDF (pages on the Sources sheet).", "DocFetcher")
@@ -946,8 +952,9 @@ def quality_line(sources):
         return "-"
     s = f"{100.0 * t['confirmed'] / t['cells']:.1f}% of figures confirmed by the reports' own totals"
     if t["failed_totals"] or t["bad_labels"] or t["junk_rows"] or t["eps_flags"]:
-        s += (f"; {t['failed_totals']} total(s) to check (yellow), {t['bad_labels']} label(s) and "
-              f"{t['junk_rows']} junk row(s) to check (orange), {t['eps_flags']} EPS figure(s) off (yellow)")
+        c = "red" if any((x.get("quality") or {}).get("proof_red") is not None for x in sources) else "yellow"
+        s += (f"; {t['failed_totals']} total(s) to check ({c}), {t['bad_labels']} label(s) and "
+              f"{t['junk_rows']} junk row(s) to check (orange), {t['eps_flags']} EPS figure(s) off ({c})")
     return s + " (see Quality sheet)"
 
 
