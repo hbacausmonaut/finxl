@@ -345,7 +345,8 @@ def decoded_words(page, clip):
 # ("6WDQGDORQH 6WDWHPHQW RI 3UR¿W DQG /RVV" = "Standalone Statement of Profit and Loss").
 SHIFT = 29
 SHIFT_MARKERS = {"WKH", "RI", "DQG", "IRU", "LQ", "WR", "DV", "DW"}  # the of and for in to as at
-SHIFT_LIGATURES = {"¿": "fi", "À": "fl", "Ë": "ffi"}
+import glyphs  # noqa: E402  (general glyph repair, PARSER_PLAN 1.1)
+SHIFT_LIGATURES = glyphs.SHIFT_LIGATURES  # ligature codes of the +29 fonts ("3UR¿W" = Profit)
 
 
 def _unshift(t):
@@ -429,12 +430,11 @@ def vp_name(vp, doc):
 
 
 def norm_text(t):
-    """Undo ligatures that extract as 'ﬁ ' / 'ﬂ ' (e.g. 'Cash ﬂ ows'), 'Á' (= fl) and 'fl' for fi ('Proflt')."""
-    t = re.sub(r"ﬁ\s?(?=[a-z])", "fi", t).replace("ﬁ", "fi")
-    t = re.sub(r"ﬂ\s?(?=[a-z])", "fl", t).replace("ﬂ", "fl")
-    t = re.sub(r"Á(?=[a-z])", "fl", t)  # "Cash Áow"
-    t = t.replace("ႇ", "ff")  # HCLTECH's "ff" ligature extracts as U+1087 ("Eႇect", "diႇerences")
-    return re.sub(r"(?<=[A-Za-z])fl(?=[nctxsrd])|\bfl(?=[nr][a-z])", "fi", t)  # "Proflt", "flnancial"
+    """
+    Undo glyph damage (glyphs.repair): ligatures in any code point ("Cash ﬂ ows", "Cash Áow",
+    "Eႇect", "reclassi昀椀ed", "Proflt"), footnote superscripts, then NFKC.
+    """
+    return glyphs.repair(t)
 
 
 def top_lines(words, rect, frac=0.4):
@@ -1234,16 +1234,10 @@ LEAD_RE = re.compile(r"^(?:[IVX]{1,4}|[ivx]{1,4}|\d{1,2}[A-Z]?|[,$%&^]\S{0,2}|[A
 
 def rupee_glyphs(label):
     """
-    The rupee sign drawn in a symbol font extracts as "`", "J", "H", "D" or "K":
-    "Basic (in H)", "Face value J 1 per share", "(in `)". Put the ₹ back.
+    The rupee sign drawn in a symbol font extracts as a letter or "`": "Basic (in H)",
+    "Face value G 2 each", "(in `)". Put the ₹ back (glyphs.rupee).
     """
-    label = re.sub(r"\(\s*in\s+[`HJDKC]\s*\)", "(in ₹)", label)
-    # "Basic (C)", "Basic and Diluted earnings per share (I)": a bare letter in brackets on an EPS line
-    if re.search(r"per\s+(equity\s+)?share|^(basic|diluted)\b|\beps\b", label, re.I):
-        label = re.sub(r"\(\s*[`HJDKCI]\s*\)", "(₹)", label)
-    # "Face value J 1", "(of I 5 each)", "per share C 1)", "face value of H2/- each"
-    label = re.sub(r"(?<![A-Za-z])[`HJDKCI]\s?(?=\d+(\.\d+)?(/-)?(\s+(per|each)\b|\s*\)|\s+each|$|\s*/-))", "₹ ", label)
-    return label.replace("`", "₹")
+    return glyphs.rupee(label)
 
 
 def unshift_lower_caps(label):
