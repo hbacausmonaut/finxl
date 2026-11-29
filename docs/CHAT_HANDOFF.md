@@ -18,6 +18,55 @@
 ## Approved to build
 *Current goal (2026-11-25): **parser v1.1**, item 7. The roadmap after it: pre-extracted database (Nifty 50, then Nifty 100), then features (ratios, charts, MCP).*
 
+### 9. Phase 1.5 fix list: 20-workbook review (approved by Harsh via chat, 2026-11-29). DO THIS with wave 2
+One consolidated list from three reviews:
+- the LEAD's 5-company test, 11:00 (errors 1–9)
+- chat's check of Harsh's first 10 workbooks, 11:40
+- chat's check of Harsh's second 10 workbooks: COALINDIA, DRREDDY, JSWSTEEL, MM, NTPC, RELIANCE, TATACONSUM, TITAN, TMPV, ULTRACEMCO (findings B1–B12 below)
+
+The decisions in the 11:10 and 11:40 chat entries (`metric_mismatch` NSE-first, the release rule, rate-regulated concepts, the standing 5-workbook check) apply to all of it. C owns statement location and rows, D owns tags and the Summary, and the LEAD owns scores and allowlists. General rules only, and the merge protocol as usual.
+
+**A. Wrong data (highest priority)**
+1. **Wrong-entity statements** (EICHERMOT FY2017–18 joint-venture P&L): choose between candidates using the tie-outs (11:10 #3).
+2. **Profit line:** use the profit **after** regulatory deferral movements (POWERGRID FY2022+, and NTPC's PBT/PAT pair), with rate-regulated concepts in `concepts.json`. APOLLOHOSP FY2017–18 profit is inconsistent with EPS (11:40 #5).
+3. **EPS must match the profit line** (B1). When a P&L prints EPS for continuing, discontinued, and continuing + discontinued, the Summary EPS is the **continuing + discontinued** basic EPS, matching net profit. MM FY2020–21 shows continuing EPS 22/30 while net profit is the total (total EPS 1/16); TMPV FY2025 shows 54 vs the total 79.
+4. **Profit ÷ EPS share-count check** (11:40 #4) as a scoreboard flag. It catches B1, B2 (TMPV FY2026 net profit 82,645 with total EPS −1; FY2024 EPS missing) and APOLLOHOSP.
+5. **Same revenue definition across years** (B3). COALINDIA FY2025–26 revenue jumps 17% (169,177) while profit falls, and the "Sales" / "Other operating revenue" rows are blank in those years: likely gross of statutory levies, against net in earlier years. Rule: when a report prints both gross and "net of levies/excise", use net in every year. Flag a year where revenue and total expenses jump together without a matching profit change, and verify it against NSE.
+6. **Total equity when no total line is printed** (B4): RELIANCE FY2016–21 (share capital and other equity present, total blank). Derive total equity = total assets − total liabilities (or from its components), and mark it "derived" in Sources.
+7. **Sanity flags** (11:40): net profit > PBT without a tax-credit line; identical consecutive balance-sheet values (POWERGRID equity FY2017 = FY2018).
+8. **Verify against NSE with `metric_mismatch`** and fix if wrong (B12): TITAN FY2026 revenue 87,584 (+45%), JSWSTEEL FY2026 PAT 25,508, COALINDIA FY2025–26, POWERGRID FY2018 total assets, APOLLOHOSP FY2017 CFO.
+
+**B. Periods and labels**
+
+9. **Period labels from the statement's own period-end date,** increasing, with a plain note for non-12-month periods. NESTLEIND's columns are one period off ("Dec 2017" holds CY2018; "Nov 2018"), it has stray "Mar 2016/2017" columns, and the 15-month 2023–24 period isn't marked. ONGC shows "Apr 2018".
+10. **EPS note:** add "as printed in each report; not adjusted for later splits or bonuses" (EICHERMOT 2020, BEL 2022, NESTLEIND 2024, DRREDDY 2024, MM 2017). Adjusting for corporate actions is a later item.
+
+**C. Clean-up (users see these)**
+
+11. **Strip dot leaders from labels** (B5): MM has 167 labels like "Profit for the year.......".
+12. **Broken words** (B6): COALINDIA "Revenue from Operati p ons"; also check two-column wrapped labels (POWERGRID EPS headings, error 3).
+13. **"Subtotal" rows** (B7) in COALINDIA, JSWSTEEL, TITAN and TMPV: helper rows must not reach users. Either give them the real label from the report, or hide them.
+14. **Duplicate adjacent rows** (B8), the same label twice in a row: APOLLOHOSP "Profit after tax", BEL "Purchase of PPE", NTPC regulatory deferral, TATACONSUM, TITAN, TMPV. Merge them when the years are complementary; otherwise check which is right.
+15. **Empty heading rows:** about 47 per workbook (933 across the 20). These are stranded headings; they're the Phase 2 junk target (`junk_rows` = 0 on N50).
+16. **Junk/garbled rows:** EICHERMOT "Excise duty on sale ). FIHBGD", POWERGRID "0HWKRG", "Balances", "Method".
+17. **Summary "Quality" line** still mentions "(red)" / "(orange)". Reword it with the colour removal.
+
+**D. Test set and done**
+- Add a **SAMPLE20** set: the 20 companies above (consolidated, FY2017–26), checked headline-by-headline against NSE after each merge. It isn't a holdout (Harsh's own picks).
+- **Done when:**
+  - all A-items are fixed or allowlisted with a reason
+  - SAMPLE20 has no headline figure more than 15% off NSE without an allowlist reason
+  - the B and C items are fixed
+  - no other score is worse
+  - the standing 5-random-workbook check is clean
+
+  Then release **v1.1.1**, with a plain changelog line ("Fixed cases where some figures came from the wrong statement or year, and tidied up labels.").
+
+**E. Work-history heatmap (small, LEAD or any free agent; doesn't touch the engine)**
+- Export the full git history (all branches, including worktree branches) to `docs/work_history.csv`, with columns `date, time, branch, author, message`.
+- Where readable, add one row per Claude Code session in this project from the local session logs (`kind=session`, with start and end).
+- Build `docs/work_heatmap.html`: a GitHub/LeetCode-style calendar from 2026-10-30 to today, one square per day, darker for more commits (with session hours as an alternative view). Hovering a square shows the commit messages. Self-contained, no external data. It's for Harsh only and not part of the web app.
+
 ### 8. Multi-agent run of item 7 (approved by Harsh via chat, 2026-11-27). DO THIS NOW
 Full spec: **`docs/MULTI_AGENT_PLAN.md`**. It's the same work as item 7, done by **6 parallel agents** (LEAD + A units, B symbols, C rows, D tagging, E cross-checks), each in its own git worktree with its own files. Only the LEAD merges, one branch at a time, after a review check and the scoreboard.
 - **Usage caps lifted** (session and weekly). The weekly limit resets Sat 2026-11-28 at about 14:30 IST. If a limit is hit, commit and resume after the reset.
@@ -142,6 +191,56 @@ Five random N50 companies (ADANIPORTS, POWERGRID, INDIGO, EICHERMOT, APOLLOHOSP)
 - (c) **Add rate-regulated items** (regulatory deferral account balances, profit before/after them) to `concepts.json` for Phase 2 (2).
 - (d) Investigate 4 and 8 in the same follow-up.
 - (e) **Decide whether v1.1 ships before (b)**, given that error 1 is a wrong statement presented without a warning.
+
+**2026-11-29 11:10: chat verdict on the sample-workbook test. Accept all of (a)–(d). On (e): ship v1.1 only if it isn't worse than what's live.**
+1. **(e) Release rule:** run EICHERMOT and POWERGRID on the **current live `main`** (the old parser).
+   - **If errors 1–3 already exist there** (likely), ship v1.1 now as planned: it's strictly better than live, and the fix follows as v1.1.1.
+   - **If any of them is new in v1.1** (a regression), fix it first, then ship.
+   - Log which case it was.
+2. **(a) Approved: `metric_mismatch`.**
+   - Summary revenue, net profit (to owners and total), total assets, total equity and CFO, vs Screener (and NSE where available), per company-year.
+   - Report: the count beyond ±5% (flag), the count beyond ±15% (likely error), and the worst 20 by size.
+   - Recompute on the baseline snapshots for comparison. Run on N50 / N100 / REG now; HOLDOUT scores only.
+   - **From now on, a merge that increases the ±15% count is rejected** (it joins the "no score worse" rule).
+   - Definition gaps that aren't errors (e.g. ADANIPORTS FY2020's separate infrastructure gain) go in a small allowlist with a written reason, reviewed by chat.
+3. **(b) Approved: "Phase 1.5"**, run **in parallel with Phase 2** (C owns it; D's tag work isn't blocked).
+   - **Wrong-entity statements (error 1):** the general fix is to **use the tie-outs to choose between candidate statements**:
+     - the P&L's profit must match the cash flow's starting profit and the balance sheet's change in retained earnings
+     - the P&L, BS and CF must come from the same block of pages, and their headings must name the reporting company, not a subsidiary/JV/associate
+     - when a candidate fails and another passes, take the one that passes; if none passes, mark the statement "could not be verified" (plain-text note, as for units).
+   - **Two-column wrapped labels (error 3).**
+   - **(d) Investigate** POWERGRID FY2018 total assets and APOLLOHOSP FY2017 CFO, as part of this.
+   - **Done when:** the 5 sample companies are correct (except allowlisted definition gaps), `metric_mismatch` ±15% falls on N50/REG, and no other score is worse. Release it as **v1.1.1**, with a one-line changelog entry in plain words (e.g. "Fixed cases where a group company's figures could be shown in place of the company's own.").
+4. **(c) Approved: rate-regulated items** (regulatory deferral account balances and their movement, profit before/after the movement, EPS including/excluding it) added to `concepts.json` for Phase 2. Net profit in the Summary = profit for the year **after** the regulatory deferral movement.
+5. **New standing check (each release):** before every release, inspect 5 random N50/N100 workbooks by eye against Screener and the PDF, like this test, and report in LOOP_REPORT. It found what the scoreboard missed.
+
+**2026-11-29 11:40: chat's own check of Harsh's 10 workbooks** (APOLLOHOSP, EICHERMOT, INDIGO, POWERGRID, ADANIPORTS, BEL, ETERNAL, MAXHEALTH, NESTLEIND, ONGC; recalculated and read by chat). It confirms the LEAD's errors 1–3. **New findings, add them to Phase 1.5:**
+1. **NESTLEIND period labels wrong:**
+   - The columns read "Dec 2017, Nov 2018, Dec 2020…", but the figures are CY2018 (revenue 11,292) and CY2019 (12,369). The labels are one period off, and "Nov 2018" isn't a year-end.
+   - "Mar 2016/Mar 2017" columns hold only stray equity/asset values (total assets 4).
+   - The 15-month period (Jan 2023–Mar 2024) isn't marked as 15 months.
+
+   Rule: period labels come from the statement's own period-end date, they must be increasing, and a non-12-month period gets a plain note.
+2. **ONGC FY2018 header reads "Apr 2018"** (the same family as the "Apr 2015" bug; the fix didn't catch it).
+3. **POWERGRID:**
+   - Total equity FY2017 = FY2018 = 49,866 exactly (a copied value).
+   - FY2026 net profit 18,702 is **greater than PBT** 17,321.
+
+   New checks:
+   - **identical consecutive balance-sheet values** on major lines (flag)
+   - **net profit > PBT without a tax credit line** (flag)
+4. **EPS not comparable across splits and bonuses:** EICHERMOT 493/813 → 67 (2020 split), BEL 9 → 3 (2022 bonus), NESTLEIND 216 → 25 (2024 split). EICHERMOT FY2017 EPS (348) equals its wrong P&L's profit. For now:
+   - add a plain note "EPS as printed in each report; not adjusted for later splits or bonuses"
+   - add a **check: net profit to owners ÷ EPS should give a share count consistent across neighbouring years** (it flags both wrong EPS and wrong profit lines).
+
+   Adjusting EPS for corporate actions is a later item (chat will decide).
+5. **APOLLOHOSP FY2017–18:** net profit 131 / 60, but EPS (16 / 8) implies about 220 / 110. Likely the wrong profit line (e.g. before the share of associates/JV, or the owners' line missed). Check it with item 4's test.
+6. **ETERNAL FY2023 EPS missing.**
+7. **Summary "Quality" line** still mentions "(red)" / "(orange)". Reword it with the colour removal (plain text).
+8. These files cover **FY2016–26**, so the FY2017 floor isn't applied on this path (engine/CLI). Fine for testing; check that the live site enforces it.
+- **Look right on the headline figures:** INDIGO, MAXHEALTH, BEL (apart from EPS), ADANIPORTS (apart from OCI), ETERNAL (apart from FY2023 EPS), ONGC (apart from the header).
+
+**`metric_mismatch` and the scale guard: NSE first.** Use NSE XBRL results as the **primary** reference for revenue, net profit, EPS, total assets, equity and CFO, with Screener only where NSE has no figure. Report which source was used. That's the same rule as the 2026-10-31 NSE-first cross-check, applied to the new score and to `scale_guard`. The annual-report PDFs stay the data source (Harsh's decision; unchanged).
 
 
 ### Earlier items (DocFetcher era, all closed)
