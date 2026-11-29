@@ -4,6 +4,7 @@ import { ArrowRightIcon, CheckIcon } from "@phosphor-icons/react/ssr"
 import { HeroDemo } from "@/components/landing/hero-demo"
 import { HeroSearch } from "@/components/landing/hero-search"
 import { Logo } from "@/components/shell/logo"
+import { WhatsNewCard } from "@/components/shell/whats-new"
 import { Button } from "@/components/ui/button"
 
 const SHEETS = [
@@ -79,6 +80,8 @@ export default function Landing() {
         </div>
         <HeroDemo />
       </section>
+
+      <WhatsNewCard />
 
       <section id="workbook" className="mx-auto max-w-6xl px-5 py-16">
         <h2 className="text-[30px] font-semibold sm:text-[36px]">One file, six sheets</h2>
