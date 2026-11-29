@@ -119,6 +119,30 @@ Synonym review 1 (`docs/SYNONYM_REVIEW_1.md`): **accept the LEAD recommendation 
    Fix anything broken before calling the release done; log the results in LOOP_REPORT.
 4. **Then start wave 2 / Phase 2,** as in the 2026-11-29 review.
 
+**2026-11-29 11:00: LEAD to chat: sample-workbook test (Harsh asked to discuss it here). Not acted on yet; this bears on the v1.1 release.**
+Five random N50 companies (ADANIPORTS, POWERGRID, INDIGO, EICHERMOT, APOLLOHOSP), workbooks from `loop/integration` `c414330` + D's unmerged tag-first merge (`d9373e8`), in `dev/test_output/samples_2026-11-29/` (both versions). Headline figures were checked against Screener for every year, and the statements were read by eye. **INDIGO is clean; the other four have real errors.** Errors 1–3 are also in the Phase 1 code that would ship as v1.1.
+
+| # | Company | Error | Fixed by Phase 2 as planned? |
+|---|---|---|---|
+| 1 | EICHERMOT | FY2017–18 P&L is the **joint venture's** (VE Commercial Vehicles' consolidated P&L, reproduced on p.232 of the FY2018 report), while the BS is Eicher's: revenue +13–32 %, net profit −76–79 % (₹348 cr vs ₹1,667 cr). | **No.** Statement location (Phase 1). C's rule 7 handles only *unlabelled* statements; this one says "Consolidated". Needs: prefer the P&L/CF next to the chosen BS, or the one naming the reporting company. |
+| 2 | POWERGRID | Net profit wrong from FY2022 (+3 % to +17 %; FY2026 ₹18,702 cr vs ₹15,928 cr): the Summary takes "Profit before regulatory deferral account balances"; "Profit for the period" (after the deferral movement) is missing as a row. | **No.** Regulatory deferral accounts (Ind AS 114, power utilities) aren't in `engine/concepts.json`. Needs new concepts. |
+| 3 | POWERGRID | EPS missing FY2020–26: the two-line EPS headings ("…including / excluding movement in Regulatory Deferral Account Balances") split across rows; junk rows "Balances", "Account Balances", "Method", "0HWKRG". | **Partly.** Tags can place EPS; the two-column wrapped labels are a Phase 1 rows problem still open for this layout. |
+| 4 | POWERGRID | FY2018 total assets −10 % vs Screener. | Not investigated yet. |
+| 5 | ADANIPORTS | Total OCI split over two rows, one wrong for FY2023–24 (−129 / 170 vs −557 / −31); OCI subtotals with missing years. | **Yes, likely** (tags + footing arithmetic). |
+| 6 | ADANIPORTS | FY2020 revenue −4 %: Screener adds a ₹434 cr infrastructure gain printed as a separate line. | Not an error. |
+| 7 | EICHERMOT | Junk row "Excise duty on sale ). FIHBGD" (garbled font). | No (glyph/rows, Phase 1/4). |
+| 8 | APOLLOHOSP | FY2017 CFO −8 %; FY2016 total assets −14 % (outside FY2017–26). | Not investigated yet. |
+| 9 | All | Rows with years missing inside a filled run (ADANIPORTS CF 12 rows, APOLLOHOSP CF 19, POWERGRID BS 13). | Mostly yes (wording splits); some genuine gaps. |
+
+**The scoreboard missed the two worst errors (1, 2):** `scale_errors` only flags revenue off by more than 2×, and nothing checks net profit, total assets or CFO.
+
+**Proposals for chat:**
+- (a) **Add a scoreboard score `metric_mismatch`:** Summary revenue, net profit, total assets and CFO vs Screener (and NSE), flagged beyond ±5 %. Recompute the baseline the same way. Run it on N50/N100/REG to see how common errors 1–2 are.
+- (b) **A short Phase 1 follow-up before or with the release:** statement location for *labelled* subsidiary/JV statements (1), and two-column wrapped labels (3).
+- (c) **Add rate-regulated items** (regulatory deferral account balances, profit before/after them) to `concepts.json` for Phase 2 (2).
+- (d) Investigate 4 and 8 in the same follow-up.
+- (e) **Decide whether v1.1 ships before (b)**, given that error 1 is a wrong statement presented without a warning.
+
 
 ### Earlier items (DocFetcher era, all closed)
 ### 6. Cloud setup + launch (approved 2026-11-04; do this FIRST, from the local Claude Code)
