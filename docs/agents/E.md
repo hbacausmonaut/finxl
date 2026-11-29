@@ -97,3 +97,18 @@ N50 reds (C3.2 run): 67 footing fails (quality.py's existing "totals that don't 
 
 ## Usage
 Not measured per chunk (usage file not read in this worktree). Runs: GOLD ~2.5 min + gold check, 8 N50 ~10 min.
+
+## v1.1 release: no colours + What's new (branch `claude/e-nocolour`, from `loop/integration` 8c075a1)
+**State: WIP: next step = check the GOLD + RELIANCE/TCS/ONGC scores against the LEAD's merge-c results (run started,
+`sb_r1.py`, snapshots in the scratchpad) and open one workbook to confirm no fills; then mark READY.**
+- `23ce229` E R1: no status colours for users. Excel: no green/amber/red or yellow/orange fills/fonts, no colour
+  legend, no red text on Sources; cell comments stay. Quality sheet + Summary "Quality" line in plain words. The one
+  warning kept: "FYxxxx: the unit of this year's figures could not be verified." (Quality sheet, and one line above
+  the affected web table via `statements[kind].unitUnverified`), for years whose figures come from a unit-unclear
+  report (`finxl.unit_unverified`). Web: no status bar, fail tint or coloured flags in tables/legend/Sources grid;
+  proof chip removed from the inspector. `tieouts.py`, run.json status, `green_pct`/`confirmed_pct` unchanged.
+- `2d82e51` E R2: `web/content/changelog.json` (first entry exactly as chat wrote it), a card on the landing page,
+  a "What's new" section in Settings, using the app's own components (no shadcn in this app). Beta label kept.
+- pytest 141 passed (tests that asserted fills rewritten; new: no status colours anywhere, unit warning).
+  `npx tsc --noEmit` clean; eslint: 2 errors, both in lines not touched (`new/page.tsx` setState, landing footer `'`).
+  Not yet looked at in a browser.
