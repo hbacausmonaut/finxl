@@ -67,6 +67,58 @@ How this item runs:
 - **C read 4 HOLDOUT lines by mistake:** noted and accepted (disclosed, not used). Keep all globs restricted to N50/REG.
 - **`junk_rows` counting FY2016-only rows:** exclude rows whose only values are outside FY2017–26 from `junk_rows` (recompute the baseline the same way, so it stays comparable).
 
+**2026-11-29: Phase 1 review + synonym review 1: APPROVED. Start wave 2.**
+Phase 1 (LOOP_REPORT 2026-11-29 02:40):
+1. **Phase 1 closes with `junk_rows` above 0.** The remaining junk (stranded headings from the year merge, rows only tags can place) moves to Phase 2. **Phase 2 "done when" now also requires `junk_rows` = 0 on N50**, and REG junk below 100.
+2. **Add an `unclear_pct` score** (share of figures in statements marked unit unclear), and report `confirmed_pct` both overall and excluding unclear statements. The HOLDOUT drop is accepted as by design. Unit-unclear statements become a Phase 4 target pattern (HOLDOUT still has 5 scale errors).
+3. **Wave 2 starts now:** D's tag-first merge (P&L + BS, then CF) and E's tag-aware lookup, under the merge protocol.
+4. **`main` and deploy:** don't merge to `main` or push yet. Harsh decides in chat (asked 2026-11-29). When approved, merge `loop/integration` → `main` and deploy both the web app and the API.
+5. **Follow-ups listed by the LEAD** (midway-amounts join, the `glyphs._known` private call, TRENT FY2024 link): fix during wave 2 where cheap. RELAXO FY2017 (scanned): leave flagged; a scanned-report handling item may come later from chat.
+
+Synonym review 1 (`docs/SYNONYM_REVIEW_1.md`): **accept the LEAD recommendation in full.**
+- **Approve** the 89 adding pairs, the 7 `cf.net_change` pairs, and the discontinued-tax pair.
+- **Reject** "profit before exceptional items tax" = "profit before tax", "cash cash equivalents" = "…at end year", and "proceeds from borrowings" = "proceeds from repayment borrowings".
+- **The 100 pairs with no id stay pending.**
+- **Fix the arithmetic tag bug** (PIIND FY2025 net change read as closing cash).
+- **Before applying, sanity-check sign:** for each approved "increase"/"decrease" pair, confirm that the paired values have the same sign as printed in at least 90% of the evidence. Drop any pair that fails, and list it in LOOP_REPORT.
+
+**Note for Phase 2 planning:** approved synonyms move tag coverage only from 67.4% to 67.8%, and CF is 48.7% tagged. **The lever for Phase 2 is the arithmetic and position tagging, not synonyms.** D: report tag coverage per statement as a scoreboard number (`tag_coverage_pct`). Target, by the end of Phase 2: **≥ 90% of valued rows tagged in P&L and BS, ≥ 80% in CF** on N50 (the rest legitimately company-specific). Spend the Claude-resolved leftovers (2.3 step 4, resolver agents R1–R4) mainly on the CF.
+
+**2026-11-29 10:40: Harsh approves the Phase 1 release + changelog.**
+1. **Release Phase 1 as "Version 1.1 (beta)".** Merge `loop/integration` (state `c414330` plus any reviewed fixes) → `main`, then deploy the web app (Vercel) and the API (Railway; auto-deploy is broken, so deploy manually as in DEPLOY.md). Smoke-test on the live site: one run each for a large-cap, a company that reports in ₹ million, and a standalone-only company; check that the Excel downloads and the colours show. Log it in LOOP_REPORT and RUN_LOG. Wave 2 continues on `loop/integration` meanwhile.
+2. **Changelog ("What's new") section** on the **landing page** (a small card) and the **settings page** (a short list).
+   - Read the entries from one data file (e.g. `web/content/changelog.json`: version, date, 2–3 lines), so future releases only add an entry.
+   - Use the existing UI components, following Harsh's UI library map (shadcn first). Keep it small and unobtrusive.
+   - **Rules for the text:** plain words for non-technical users; 2–3 lines per version; **no technical terms** (no "parser", "regex", "tags" or "scale guard"); **no company names** or examples; no numbers about internal tests.
+   - Starting entry (LEAD may tighten the wording, same rules):
+     > **Version 1.1 (beta): November 2026**
+     > Figures are now checked against the report's own units, so amounts no longer appear many times too large.
+     > Statements are cleaner, with stray headings and broken labels removed, and every number is colour-coded by how well it has been verified.
+     > Data now covers the last 10 financial years.
+3. **Version naming from now on:** each future release (Phase 2, etc.) adds a changelog entry as 1.2, 1.3, … The app stays labelled **beta** until Harsh says otherwise.
+
+**2026-11-29 10:50: Harsh: remove colour-coded cells; then release Phase 1 and start Phase 2. This supersedes the 10:40 entry where they differ.**
+1. **Remove all cell colouring from what users see.**
+   - **Excel:** no green/amber/red fills, and also no yellow/orange footing-flag fills; drop the colour legend from the Quality sheet.
+   - **Web app:** no status colours in tables.
+   - **Keep the checks themselves internal:** `tieouts.py`, the cell status in `run.json`, `green_pct` and `confirmed_pct` stay, for the scoreboard and for the later database.
+   - **One plain-text warning stays**, so users aren't misled: on the Quality sheet, and as a one-line note above the affected table in the web app, e.g. "FY2020: the unit of this year's figures could not be verified." No colour.
+   - Update the tests that assert fills. The GOLD/N50 scores must be unchanged; this is presentation only.
+2. **Changelog entry v1.1:** drop the colour sentence. Use:
+   > **Version 1.1 (beta): November 2026**
+   > Figures are now checked against the report's own units, so amounts no longer appear many times too large.
+   > Statements are cleaner, with stray headings and broken labels removed.
+   > Data now covers the last 10 financial years.
+3. **Then release v1.1** (merge to `main`, deploy web and API, as in the 10:40 entry), with a **user-view test on the live site**:
+   - home page loads; "What's new" shows on the landing and settings pages
+   - company search works; a run completes (large-cap, a ₹ million reporter, a standalone-only company)
+   - the year picker allows FY2017–26 only
+   - the Excel downloads and opens, with no colour fills, the Summary filled and the units correct
+   - "show page" works; no errors in the browser console or the API logs
+
+   Fix anything broken before calling the release done; log the results in LOOP_REPORT.
+4. **Then start wave 2 / Phase 2,** as in the 2026-11-29 review.
+
 
 ### Earlier items (DocFetcher era, all closed)
 ### 6. Cloud setup + launch (approved 2026-11-04; do this FIRST, from the local Claude Code)
