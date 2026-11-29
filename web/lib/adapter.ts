@@ -47,7 +47,7 @@ export interface ApiRun {
   years: number[]
   columns: YearMap<string>
   scopes: Scope[]
-  books: Partial<Record<Scope, { statements: Partial<Record<StatementKind, { title: string; rows: ApiRow[] }>>; summary: Array<{ label: string; kind: StatementKind; rows: YearMap<number>; values: YearMap<number> }> }>>
+  books: Partial<Record<Scope, { statements: Partial<Record<StatementKind, { title: string; rows: ApiRow[]; unitUnverified?: number[] }>>; summary: Array<{ label: string; kind: StatementKind; rows: YearMap<number>; values: YearMap<number> }> }>>
   sources: Array<{ fy: number; scope: Scope; kind: StatementKind; pages: string[]; method: string; check: string; url: string; quality?: SourceEntry["quality"] }>
   reports: Array<{ fy: number; url: string; label?: string }>
   secondReadings: Array<{ scope: Scope; kind: StatementKind; year: number; reportFy: number; totalRow: number; row: number; value: number; printed?: string; page: string; note: string }>
@@ -125,7 +125,7 @@ function scopeBook(run: ApiRun, scope: Scope): ScopeBook {
         if (r.epsFlag?.[y]) book.epsExpected[cellKey({ scope, sheet: kind, row: id, fy: Number(y) })] = e
       if (!r.labelOk) book.garbled.push({ sheet: kind, row: id, label: r.label, suggestion: "" })
     })
-    book.sheets[kind] = { kind, title: st.title, rows } satisfies SheetData
+    book.sheets[kind] = { kind, title: st.title, rows, unitUnverified: st.unitUnverified } satisfies SheetData
     book.values[kind] = values
     book.status[kind] = status
     book.proof[kind] = proof

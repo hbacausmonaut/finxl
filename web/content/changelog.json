@@ -1,0 +1,11 @@
+[
+  {
+    "version": "1.1 (beta)",
+    "date": "November 2026",
+    "lines": [
+      "Figures are now checked against the report's own units, so amounts no longer appear many times too large.",
+      "Statements are cleaner, with stray headings and broken labels removed.",
+      "Data now covers the last 10 financial years."
+    ]
+  }
+]

@@ -71,11 +71,14 @@ def run_payload(run, eng, reports):
     merged, months = load_engine(eng)
     years = eng["years"]
     books = {}
+    unverified = finxl.unit_unverified(merged, eng["sources"])  # the one plain-text warning users see
     for scope in eng["scopes"]:
         stmts = {}
         for (s, kind), rows in merged.items():
             if s == scope and rows:
                 stmts[kind] = {"title": ar_extract.KINDS[kind], "rows": [_row(kind, r) for r in rows]}
+                if unverified.get((s, kind)):
+                    stmts[kind]["unitUnverified"] = unverified[(s, kind)]
         books[scope] = {"statements": stmts, "summary": finxl.summary_values(merged, scope, years)}
     sources = []
     for s in eng["sources"]:

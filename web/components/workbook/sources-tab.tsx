@@ -68,12 +68,8 @@ export function SourcesTab() {
                           type="button"
                           onClick={() => goTo({ sheet, row: views[sheet]!.rows.find((r) => r.kind !== "header" && views[sheet]!.values[r.id]?.[fy] !== undefined)?.id ?? "0", fy })}
                           title={`${q.confirmed} of ${q.cells} figures confirmed${q.failedTotals ? `; ${q.failedTotals} total doesn't add up` : ""}`}
-                          className={cn(
-                            "num flex h-8 w-full items-center justify-center gap-1 rounded-md text-[12.5px] font-medium transition-colors hover:ring-2 hover:ring-ink/15",
-                            q.failedTotals ? "bg-warn/25 text-warn-ink" : "text-ink"
-                          )}
-                          // one hue, lighter = less confirmed
-                          style={q.failedTotals ? undefined : { background: `color-mix(in oklab, var(--accent) ${Math.round(6 + pct * 16)}%, transparent)` }}
+                          // no status colours in tables (chat 2026-11-29): the figures and the tooltip say it
+                          className="num flex h-8 w-full items-center justify-center gap-1 rounded-md text-[12.5px] font-medium text-ink transition-colors hover:ring-2 hover:ring-ink/15"
                         >
                           {q.failedTotals > 0 && <WarningIcon weight="fill" className="size-3" />}
                           {Math.round(pct * 100)}%
@@ -161,7 +157,7 @@ export function SourcesTab() {
                       <span aria-hidden className="size-1.5 rounded-full" style={{ background: HUE[s.sheet] }} />
                       {SHORT_TITLE[s.sheet]}
                       <span className="num text-ink-3">p. {s.pages.join(", ")}</span>
-                      {s.check === "OK" ? <CheckIcon weight="bold" className="text-good" aria-label={`Check passed: ${s.checkNote}`} /> : <WarningIcon weight="fill" className="text-warn" aria-label={`Needs checking: ${s.checkNote}`} />}
+                      {s.check === "OK" ? <CheckIcon weight="bold" className="text-ink-3" aria-label={`Check passed: ${s.checkNote}`} /> : <WarningIcon className="text-ink-2" aria-label={`Needs checking: ${s.checkNote}`} />}
                     </Chip>
                   ))}
                 </div>
@@ -217,7 +213,7 @@ function Agreement({ row, amt }: { row: CrossCheckRow; amt: (v: number | undefin
     >
       <span
         tabIndex={0}
-        className={cn("inline-flex h-7 min-w-12 cursor-help items-center justify-center gap-1 rounded-md px-2 text-[12.5px] font-medium", ok ? "text-good-ink" : "bg-ink/[0.06] text-ink-2")}
+        className={cn("inline-flex h-7 min-w-12 cursor-help items-center justify-center gap-1 rounded-md px-2 text-[12.5px] font-medium", ok ? "text-ink" : "bg-ink/[0.06] text-ink-2")}
       >
         {ok ? (
           <>

@@ -6,6 +6,7 @@ import { DesktopIcon, MoonIcon, SunIcon } from "@phosphor-icons/react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { ReleaseNotes, RELEASES } from "@/components/shell/whats-new"
 import { Kbd, Segmented, Select, Switch, useModKey } from "@/components/ui/controls"
 import { getConfig, testAiConnection } from "@/lib/api"
 import { formatAmount, formatPct, UNITS } from "@/lib/format"
@@ -20,6 +21,7 @@ const SECTIONS = [
   ["ai", "AI fallback"],
   ["shortcuts", "Shortcuts"],
   ["data", "Your data"],
+  ["whats-new", "What’s new"],
 ] as const
 
 export default function SettingsPage() {
@@ -259,6 +261,12 @@ export default function SettingsPage() {
                 Reset settings
               </Button>
             </div>
+          </Section>
+
+          <Section id="whats-new" title="What’s new" note="FinXL is in beta. Each release is listed here.">
+            {RELEASES.map((r) => (
+              <ReleaseNotes key={r.version} release={r} />
+            ))}
           </Section>
         </div>
       </div>

@@ -7,12 +7,8 @@ import { useWb } from "@/components/workbook/context"
 import { commonBase, transform, type ViewMode } from "@/lib/compute"
 import { formatAmount, formatPct, formatPerShare, UNITS } from "@/lib/format"
 import { fyLabel } from "@/lib/fy"
-import { cellKey, type CellRef, type Proof, type StatementKind } from "@/lib/types"
+import { cellKey, type CellRef, type StatementKind } from "@/lib/types"
 import { cn } from "@/lib/utils"
-
-/** tieouts.py cell status, drawn as a thin bar at the left edge of each figure. */
-const PROOF_BAR: Record<Proof, string> = { green: "bg-good/70", amber: "bg-warn/70", red: "bg-bad" }
-export const PROOF_TEXT: Record<Proof, string> = { green: "proved", amber: "one source only", red: "conflict" }
 
 /**
  * One statement, every year side by side.
@@ -79,7 +75,16 @@ export function StatementTable({
   const unitLabel = mode === "values" ? UNITS[settings.unit].label : mode === "common" ? "% of base" : "% change"
   let ri = -1
 
+  // chat 2026-11-29: no status colours in tables; one plain note when a year's unit could not be verified
+  const unverified = book.sheets[sheet]?.unitUnverified ?? []
+
   return (
+    <>
+    {unverified.length > 0 && (
+      <p role="note" className="mb-2 text-[12.5px] text-ink-2">
+        {unverified.map((fy) => `FY${fy}: the unit of this year's figures could not be verified.`).join(" ")}
+      </p>
+    )}
     <div ref={scroller} className="thin-scroll max-h-[calc(100dvh-13.5rem)] min-h-64 overflow-auto overscroll-x-contain rounded-xl border bg-surface shadow-card">
       <table role="grid" aria-label={`${view.title}, ${scope}`} onKeyDown={onKeyDown} className="w-full border-separate border-spacing-0 text-[13px]">
         <thead>
@@ -143,10 +148,10 @@ export function StatementTable({
                   )}
                   style={{ paddingLeft: 12 + row.level * 14 + (row.section ? 12 : 0) }}
                 >
-                  <span className={cn("flex items-center gap-1.5", garbled && "text-odd-ink")}>
-                    {garbled && <WarningIcon weight="fill" className="size-3.5 shrink-0 text-odd" aria-label="Label looks garbled" />}
+                  <span className="flex items-center gap-1.5">
+                    {garbled && <WarningIcon className="size-3.5 shrink-0 text-ink-3" aria-label="Label looks garbled" />}
                     <span className="truncate">{row.label}</span>
-                    {row.junk && <span className="shrink-0 rounded bg-odd/15 px-1 text-[10.5px] text-odd-ink" title={row.junk}>page text?</span>}
+                    {row.junk && <span className="shrink-0 rounded border px-1 text-[10.5px] text-ink-3" title={row.junk}>page text?</span>}
                   </span>
                 </th>
                 {years.map((fy, c) => {
@@ -158,10 +163,8 @@ export function StatementTable({
                   const status = view.status[row.id]?.[fy]
                   const restated = book.restatements[key]
                   const edited = review.edits[key] !== undefined
-                  // Phase 3 status (tieouts.py), in the values view only; a figure the reader changed is no longer the one checked
-                  const proof = edited || value === undefined || mode !== "values" ? undefined : book.proof[sheet]?.[row.id]?.[fy]
                   const isSel = selected !== null && cellKey(selected) === key
-                  const label = `${row.label}, ${fyLabel(fy)}: ${text || "blank"}${status === "fail" ? ", total does not add up" : status === "ok" ? ", confirmed" : ""}${restated ? ", restated" : ""}${edited ? ", edited" : ""}${proof ? `, ${PROOF_TEXT[proof]}` : ""}`
+                  const label = `${row.label}, ${fyLabel(fy)}: ${text || "blank"}${status === "fail" ? ", total does not add up" : status === "ok" ? ", confirmed" : ""}${restated ? ", restated" : ""}${edited ? ", edited" : ""}`
                   return (
                     <td key={fy} role="gridcell" className={cn("border-b p-0", total && "border-t border-t-line-2")}>
                       <button
@@ -171,7 +174,6 @@ export function StatementTable({
                         data-cell={key}
                         tabIndex={focus.r === r && focus.c === c ? 0 : -1}
                         aria-label={label}
-                        title={proof ? `${PROOF_TEXT[proof]}: ${book.proofWhy[sheet]?.[row.id]?.[fy] ?? ""}` : undefined}
                         aria-pressed={isSel}
                         onFocus={() => {
                           setFocus({ r, c })
@@ -184,16 +186,14 @@ export function StatementTable({
                           total && "font-medium",
                           row.strong && "font-semibold",
                           "hover:bg-ink/[0.045] focus-visible:shadow-[inset_0_0_0_2px_var(--tint)]",
-                          status === "fail" && "bg-warn/25 hover:bg-warn/35",
                           isSel && "bg-tint/10 shadow-[inset_0_0_0_2px_var(--tint)]",
                           figures === "as-reported" && restated && "text-src"
                         )}
                       >
                         {settings.showTicks && status === "ok" && mode === "values" && (
-                          <CheckIcon weight="bold" aria-hidden className="absolute top-1/2 left-1.5 size-2.5 -translate-y-1/2 text-good" />
+                          <CheckIcon weight="bold" aria-hidden className="absolute top-1/2 left-1.5 size-2.5 -translate-y-1/2 text-ink-3" />
                         )}
-                        {proof && <span aria-hidden className={cn("absolute inset-y-1.5 left-0 w-[3px] rounded-r-sm", PROOF_BAR[proof])} />}
-                        {status === "fail" && <WarningIcon weight="fill" aria-hidden className="absolute top-1/2 left-1.5 size-3 -translate-y-1/2 text-warn-ink" />}
+                        {status === "fail" && <WarningIcon aria-hidden className="absolute top-1/2 left-1.5 size-3 -translate-y-1/2 text-ink-3" />}
                         {text}
                         {restated && (
                           <sup aria-hidden className="-mr-1.5 ml-0.5 text-[9px] font-semibold text-src">
@@ -218,5 +218,6 @@ export function StatementTable({
         </tbody>
       </table>
     </div>
+    </>
   )
 }

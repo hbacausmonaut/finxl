@@ -635,12 +635,10 @@ def eps_check(merged, scope, years):
 
 # ── 6. Excel ──────────────────────────────────────────────────────────────────
 NUM_FMT = '#,##0.00;(#,##0.00);"-"'
-FLAG_FAIL = "FFF2A8"   # yellow: a total that doesn't add up
-FLAG_LABEL = "FCD5B4"  # orange: a line-item name that looks garbled
 FLAG_EDIT = "DDEBF7"   # blue: a figure the reader corrected in FinXL
-# Phase 3 cell status (tieouts.py): proved / one source only / a conflict or unit unclear
-PROOF_FILL = {"green": "E2EFDA", "amber": "FFF2CC", "red": "FFC7CE"}
-PROOF_FONT = {"green": "375623", "amber": "9C5700", "red": "C00000"}  # total rows keep their grey fill
+# Chat 2026-11-29 10:50: no status colours in the workbook. Checks that fail are explained in cell
+# comments and on the Quality sheet; the cell status (tieouts.py) stays internal (run.json, scoreboard).
+UNIT_WARNING = "FY{y}: the unit of this year's figures could not be verified."
 _ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
@@ -671,11 +669,9 @@ def write_statement_sheet(wb, name, title, rows, years, months=None, marks=None)
         elif tot:
             c.fill = _fill(DGREY)
         if r.get("junk"):
-            c.fill = _fill(FLAG_LABEL)
             c.comment = Comment(f"This row looks like page text, not a line item ({r['junk']}). "
                                 "Check it against the annual report.", "DocFetcher")
         elif not r.get("label_ok", True):
-            c.fill = _fill(FLAG_LABEL)
             c.comment = Comment("This name may be garbled (the PDF uses an unusual font). "
                                 "Check the wording in the annual report.", "DocFetcher")
         for j, y in enumerate(years, 2):
@@ -689,29 +685,17 @@ def write_statement_sheet(wb, name, title, rows, years, months=None, marks=None)
             elif tot:
                 vc.fill = _fill(DGREY)
                 vc.font = _font(bold=True, color=NAVY)
-            proof = (r.get("proof") or {}).get(y) if v is not None else None
-            if proof and (i - 3, y) not in marks:
-                if tot:
-                    vc.font = _font(bold=True, color=PROOF_FONT[proof])
-                else:
-                    vc.fill = _fill(PROOF_FILL[proof])
             if (i - 3, y) in marks:
                 was = marks[(i - 3, y)]
                 was = "blank" if was is None else f"{was:,.2f}"
                 vc.fill = _fill(FLAG_EDIT)
                 vc.comment = Comment(f"Corrected by the reader in FinXL. Extracted figure: {was}.", "FinXL")
             elif v is not None and (r.get("eps_flag") or {}).get(y):
-                if not (proof and tot):
-                    vc.fill = _fill(PROOF_FILL["red"] if proof else FLAG_FAIL)
                 vc.comment = Comment(r["eps_flag"][y], "DocFetcher")
             elif v is not None and r.get("status", {}).get(y) == "fail":
-                if not (proof and tot):
-                    vc.fill = _fill(PROOF_FILL["red"] if proof else FLAG_FAIL)
                 vc.comment = Comment(f"This total does not equal the lines above it in the FY{r['src'][y]} "
                                      "annual report as read. A figure here or above may be misread: "
                                      "check against the PDF (pages on the Sources sheet).", "DocFetcher")
-            elif proof == "red":
-                vc.comment = Comment(f"Red: {r['proof_why'][y]}. Check against the PDF.", "FinXL")
         rownum.append((norm_label(r["label"]), i, r["values"]))
     ws.freeze_panes = "B3"
     ws.sheet_view.showGridLines = False
@@ -937,11 +921,11 @@ def write_workbook(out_path, company, ticker, screener_url, years, merged, sourc
             c = src.cell(row=i, column=j, value=xl_text(v))
             c.border = _border()
             if j == 6 and str(v).startswith(("CHECK", "MISSING")):
-                c.font = _font(bold=True, color="C00000")
+                c.font = _font(bold=True)
     for col, w in zip("ABCDEFG", (8, 16, 14, 12, 10, 50, 70)):
         src.column_dimensions[col].width = w
     src.freeze_panes = "A3"
-    write_quality_sheet(wb, sources)
+    write_quality_sheet(wb, sources, merged)
     wb.save(out_path)
     return out_path
 
@@ -952,9 +936,8 @@ def quality_line(sources):
         return "-"
     s = f"{100.0 * t['confirmed'] / t['cells']:.1f}% of figures confirmed by the reports' own totals"
     if t["failed_totals"] or t["bad_labels"] or t["junk_rows"] or t["eps_flags"]:
-        c = "red" if any((x.get("quality") or {}).get("proof_red") is not None for x in sources) else "yellow"
-        s += (f"; {t['failed_totals']} total(s) to check ({c}), {t['bad_labels']} label(s) and "
-              f"{t['junk_rows']} junk row(s) to check (orange), {t['eps_flags']} EPS figure(s) off ({c})")
+        s += (f"; to check: {t['failed_totals']} total(s), {t['bad_labels']} label(s), "
+              f"{t['junk_rows']} junk row(s), {t['eps_flags']} EPS figure(s)")
     return s + " (see Quality sheet)"
 
 
@@ -964,33 +947,46 @@ def quality_totals(sources):
                                                       "junk_rows", "eps_checked", "eps_flags")}
 
 
-def write_quality_sheet(wb, sources):
+def unit_unverified(merged, sources):
+    """
+    {(scope, kind): [years]}: years whose figures on that statement come from a report whose unit could not
+    be verified (scale guard: "CHECK: unit unclear" on the Sources sheet). Works on engine.json too.
+    """
+    unclear = {(s["fy"], s["scope"], s["statement"]) for s in sources
+               if str(s.get("check") or "").startswith("CHECK: unit unclear")}
+    out = {}
+    for (scope, kind), rows in (merged or {}).items():
+        name = ar_extract.KINDS.get(kind, kind)
+        ys = {y for r in rows for y, fy in (r.get("src") or {}).items()
+              if r["values"].get(y) is not None and (fy, scope, name) in unclear}
+        if ys:
+            out[(scope, kind)] = sorted(int(y) for y in ys)
+    return out
+
+
+def unit_warnings(merged, sources):
+    """The one plain-text warning kept for users: one line per year whose unit could not be verified."""
+    ys = sorted({y for v in unit_unverified(merged, sources).values() for y in v})
+    return [UNIT_WARNING.format(y=y) for y in ys]
+
+
+def write_quality_sheet(wb, sources, merged=None):
     """How much of each statement the report's own arithmetic confirms."""
     ws = wb.create_sheet("Quality")
     ws.sheet_view.showGridLines = False
     hdr(ws, 1, 8, "Quality checks: do the figures add up in the annual report itself?")
     t = quality_totals(sources)
     pct = 100.0 * t["confirmed"] / t["cells"] if t["cells"] else 0.0
-    pg = {k: sum((s.get("quality") or {}).get(f"proof_{k}", 0) for s in sources) for k in ("green", "amber", "red")}
-    yellow = "red" if sum(pg.values()) else "yellow"  # with cell status, conflicts are red
-    notes = [
+    notes = unit_warnings(merged, sources) + [
         f"Figures confirmed by the report's own totals: {t['confirmed']:,} of {t['cells']:,} ({pct:.1f}%)",
-        f"Totals that don't add up: {t['failed_totals']} of {t['totals']} ({yellow} cells on the statement sheets)",
-        f"Line-item names that look garbled: {t['bad_labels']} (orange cells)",
-        f"Junk rows (headings, page strips, symbol codes, repeated words): {t['junk_rows']} (orange cells)",
+        f"Totals that don't add up: {t['failed_totals']} of {t['totals']} (a note on each cell on the statement sheets)",
+        f"Line-item names that look garbled: {t['bad_labels']} (a note on each label)",
+        f"Junk rows (headings, page strips, symbol codes, repeated words): {t['junk_rows']} (a note on each label)",
         f"EPS checked against profit ÷ shares: {t['eps_checked']} figures, {t['eps_flags']} off by a factor of 5 or "
-        f"more ({yellow} cells)",
+        f"more (a note on each cell)",
         "A figure is confirmed when it is part of a total (or profit line) that adds up exactly as printed. "
         "Unconfirmed is not wrong: lines like EPS are not part of any total (EPS has its own check above).",
     ]
-    if sum(pg.values()):  # Phase 3 cell colours (tieouts.py)
-        n = sum(pg.values())
-        tie = {k: sum((s.get("quality") or {}).get(k, 0) for s in sources) for k in ("tieouts_ok", "tieouts_conflict")}
-        notes.insert(0, f"Cell colours: green = proved by a total, a tie-out between statements or two reports "
-                        f"agreeing: {pg['green']:,} ({100.0 * pg['green'] / n:.1f}%); amber = one source only: "
-                        f"{pg['amber']:,}; red = a conflict or unit unclear: {pg['red']:,}. Tie-outs (P&L profit = "
-                        f"cash flow's starting profit, closing cash = balance sheet cash, assets = equity and "
-                        f"liabilities): {tie['tieouts_ok']} hold, {tie['tieouts_conflict']} conflict.")
     for i, n in enumerate(notes, 2):
         ws.cell(row=i, column=1, value=n).font = _font(bold=i < 2 + len(notes) - 1, color=NAVY)
     head = 2 + len(notes) + 1
@@ -1009,8 +1005,6 @@ def write_quality_sheet(wb, sources):
             c.border = _border()
             if j == 6:
                 c.number_format = "0%"
-            if j >= 7 and v:
-                c.fill = _fill(FLAG_FAIL if j in (7, 10) else FLAG_LABEL)
         r += 1
     for col, w in zip("ABCDEFGHIJ", (8, 16, 14, 10, 11, 12, 20, 15, 11, 9)):
         ws.column_dimensions[col].width = w

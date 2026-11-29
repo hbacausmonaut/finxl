@@ -117,6 +117,8 @@ export interface SheetData {
   kind: StatementKind
   title: string
   rows: RowDef[]
+  /** Years whose figures come from a report whose unit could not be verified (one plain note above the table). */
+  unitUnverified?: FiscalYear[]
 }
 
 /** A Summary figure and which row it came from each year (finxl.summary_values). */
