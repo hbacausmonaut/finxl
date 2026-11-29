@@ -4,6 +4,11 @@
 
 ---
 
+### (S) prep during the Phase 1 review wait: 2026-11-29 04:05–07:25 (LEAD)
+**N100 first scores** (77 companies, on `loop/integration` `c414330`; no earlier N100 baseline existed, so this is N100's reference): headline_fill 91.1, scale_errors 1 of 640 (+1 NSE outlier), split_rows 429, junk_rows 379, empty_rows_pct 32.3 (split suspect 5.8), confirmed_pct 95.0, green_pct 97.3. Weakest metrics: PBT 76.4, Total equity 77.5, EPS 84.9. One error: VAML (listed after FY2026's reports; Screener has no annual report yet). Committed as `N100_latest.json`.
+**Synonym mining rerun** on the cleaned parser, N50 + REG + N100 (133 companies, never HOLDOUT): **6,395 pairs, 289 seed candidates** (evidence ≥ 3 across ≥ 2 companies; CF 202, P&L 65, BS 22), 136 of them with a proposed tag; dropped 908 conflicting and 45 opposite pairs. Written to `engine/synonyms_pending.json` (not used by the engine). D's `seed_review.py` is measuring what each seed pair would change (gain, changed tags, pairs that disagree with arithmetic tags) for the **synonym review**; results to follow in `dev/test_output/tagging/seed_review.md`.
+**Wave 2 prep on agents' own branches (unmerged):** D's tag-first merge for P&L + BS is READY as a prototype (`899b397`): no score worse on GOLD + N50 against `c414330`, and it fixes C's HINDUNILVR (PBT FY2018–22) and CERA regressions; the cash flow is in progress. E's tag-aware lookup is READY (`claude/e-tags-prep` `9ccef11`).
+
 ### Phase 1 verification: 2026-11-29 02:40 (LEAD) ⏸ Phase 1 review
 All of Phase 1 is merged into `loop/integration` (`c414330`): A (units, scale guard, standalone fallback, unit phrasings), B (glyph repair), C (rows: wrapped labels, furniture, CF reconciliation tables, period header, statement location, legacy glyphs), LEAD fixes; plus D (tagging engine, not wired) and E (cell status). Every merge was reviewed by an independent subagent (each agent sent back once) and kept only if no score got worse. 140 tests pass. C re-review: all 7 findings fixed; location diff over 989 N50+REG reports: 15 picks changed, all corrections (BLUEDART 8, MOTHERSON 5, TRENT 2).
 
