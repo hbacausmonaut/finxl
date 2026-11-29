@@ -72,7 +72,7 @@ SCREENER_MAX_AGE = 3 * 86400
 def load_set(name):
     """[{"ticker", "years": (from, to)}] for a set."""
     name = name.upper()
-    if name in ("N50", "N100", "HOLDOUT"):
+    if name in ("N50", "N100", "HOLDOUT", "SAMPLE20"):
         with open(os.path.join(HERE, "sets", f"{name.lower()}.json"), encoding="utf-8") as f:
             return [{"ticker": c["ticker"], "years": YEARS} for c in json.load(f)["companies"]]
     if name == "REG":
@@ -87,7 +87,7 @@ def load_set(name):
             fys.setdefault(c["ticker"], set()).add(c["fy"])
         # two reports (the gold year and the one before), so a split across reports can show
         return [{"ticker": t, "years": (min(f) - 2, max(f))} for t, f in sorted(fys.items())]
-    sys.exit(f"Unknown set {name}. Use N50, N100, HOLDOUT, REG or GOLD.")
+    sys.exit(f"Unknown set {name}. Use N50, N100, HOLDOUT, SAMPLE20, REG or GOLD.")
 
 
 def snap_path(set_name, ticker):
@@ -105,12 +105,15 @@ def external_revenue(ticker):
     """{"nse": {year: revenue}, "screener": {year: revenue}} in ₹ crore, consolidated."""
     import accuracy_check
     out = {"nse": {}, "screener": {}}
+    keep = lambda d: {m: {str(y): v for y, v in (vals or {}).items()} for m, vals in (d or {}).items()}
     try:
-        out["nse"] = {str(y): v for y, v in accuracy_check.nse_source(ticker).get(SCOPE, {}).get("Revenue", {}).items()}
+        n = accuracy_check.nse_source(ticker).get(SCOPE, {})
+        out["nse"], out["nse_all"] = keep(n).get("Revenue", {}), keep(n)
     except Exception as e:
         out["nse_error"] = f"{type(e).__name__}: {e}"
     try:
-        out["screener"] = {str(y): v for y, v in accuracy_check.screener_source(ticker).get(SCOPE, {}).get("Revenue", {}).items()}
+        s = accuracy_check.screener_source(ticker).get(SCOPE, {})
+        out["screener"], out["screener_all"] = keep(s).get("Revenue", {}), keep(s)
     except Exception as e:
         out["screener_error"] = f"{type(e).__name__}: {e}"
     return out
@@ -197,7 +200,8 @@ def run_one(set_name, ticker, years, refresh_external=False):
 def _ext_ok(path):
     with open(path, encoding="utf-8") as f:
         ext = json.load(f)
-    return bool(ext.get("nse") or ext.get("screener"))
+    # metric_mismatch (2026-11-29) needs every metric, not only revenue: older files are refetched
+    return bool(ext.get("nse") or ext.get("screener")) and ("nse_all" in ext or "screener_all" in ext)
 
 
 def done_ok(set_name, ticker, years):
@@ -355,6 +359,66 @@ def gold_splits(snap):
     return out, checked
 
 
+# metric_mismatch (chat 2026-11-29 11:10/11:40): Summary metrics vs NSE XBRL first, Screener where NSE has none
+MM_METRICS = {"Revenue from operations": "Revenue", "Net profit": "Net profit", "Total assets": "Total assets",
+              "Cash from operations": "Cash from operations"}
+MM_FLAG, MM_ERR = 0.05, 0.15
+ALLOWLIST_FILE = os.path.join(HERE, "sets", "metric_allowlist.json")
+_allow = None
+
+
+def allowlist():
+    """{(ticker, metric, year): reason} of definition gaps that are not errors (reviewed by chat)."""
+    global _allow
+    if _allow is None:
+        _allow = {}
+        if os.path.exists(ALLOWLIST_FILE):
+            with open(ALLOWLIST_FILE, encoding="utf-8") as f:
+                for a in json.load(f)["entries"]:
+                    _allow[(a["ticker"], a["metric"], int(a["year"]))] = a["reason"]
+    return _allow
+
+
+def metric_checks(res, summ, ext, exp, ticker):
+    """metric_mismatch, the profit ÷ EPS share-count check, and the sanity flags, per company."""
+    ext = ext or {}
+    nse_all, scr_all = ext.get("nse_all") or {}, ext.get("screener_all") or {}
+    res["mm_checked"], res["mm"], res["mm_allowed"] = 0, [], []
+    for label, metric in MM_METRICS.items():
+        ours_all = summ.get(label, {})
+        for y in sorted(exp):
+            ours = ours_all.get(y)
+            ref, src = _vals(nse_all.get(metric)).get(y), "NSE"
+            if not ref:
+                ref, src = _vals(scr_all.get(metric)).get(y), "Screener"
+            if ours is None or not ref:
+                continue
+            res["mm_checked"] += 1
+            d = ours / ref - 1
+            if abs(d) > MM_FLAG:
+                e = {"metric": label, "year": y, "ours": round(ours, 2), "ref": ref, "source": src, "diff": round(d, 3)}
+                why = allowlist().get((ticker, label, y))
+                (res["mm_allowed"] if why else res["mm"]).append({**e, **({"allowed": why} if why else {})})
+    # share count implied by profit ÷ EPS must agree with the neighbouring years (it flags a wrong EPS or profit line)
+    np_, eps = summ.get("Net profit", {}), summ.get("Basic EPS (₹)", {})
+    shares = {y: np_[y] / eps[y] for y in exp if np_.get(y) and eps.get(y) and abs(eps[y]) > 0.01}
+    res["eps_profit_flags"] = []
+    for y, s in shares.items():
+        near = [shares[z] for z in (y - 1, y + 1) if z in shares]
+        if near and all(not (0.75 <= s / n <= 1.33) for n in near if n):
+            res["eps_profit_flags"].append({"year": y, "implied_shares_cr": round(s, 2),
+                                            "neighbours": [round(n, 2) for n in near]})
+    # sanity flags: net profit above PBT (a tax credit can explain it, so it's a flag, not an error);
+    # identical consecutive balance-sheet totals (a copied value)
+    pbt = summ.get("Profit before tax", {})
+    res["sanity_flags"] = [{"year": y, "check": "net profit > PBT", "net_profit": np_[y], "pbt": pbt[y]}
+                           for y in sorted(exp) if np_.get(y) and pbt.get(y) and pbt[y] > 0 and np_[y] > pbt[y] * 1.001]
+    for label in ("Total equity", "Total assets"):
+        v = summ.get(label, {})
+        res["sanity_flags"] += [{"year": y, "check": f"{label} equals the year before", "value": v[y]}
+                                for y in sorted(exp) if v.get(y) and v.get(y - 1) == v[y]]
+
+
 def score_company(snap, ext):
     lo, hi = snap["years_range"]
     rng = set(range(lo, hi + 1))
@@ -394,6 +458,7 @@ def score_company(snap, ext):
                 res["reference_outliers"].append(err)
             else:
                 res["scale_errors"].append(err)
+    metric_checks(res, summ, ext, exp, snap["ticker"])
     # per statement: split, junk, empty rows
     res["split_rows"], res["junk_rows"], res["rows"], res["sparse_rows"] = [], [], 0, []
     for kind, rows in snap.get("statements", {}).items():
@@ -450,7 +515,16 @@ def aggregate(results, gold_result=None):
         "green_pct": (round(100 * sum(r.get("proof_green", 0) for r in ok) / pc, 1)
                       if (pc := sum(r.get("proof_cells", 0) for r in ok)) else None),
         "red_cells": sum(r.get("proof_red", 0) for r in ok),
+        "mm_checked": sum(r.get("mm_checked", 0) for r in ok),
+        "metric_mismatch_5": sum(1 for r in ok for m in r.get("mm", []) if abs(m["diff"]) > MM_FLAG),
+        "metric_mismatch_15": sum(1 for r in ok for m in r.get("mm", []) if abs(m["diff"]) > MM_ERR),
+        "mm_allowlisted": sum(len(r.get("mm_allowed", [])) for r in ok),
+        "eps_profit_flags": sum(len(r.get("eps_profit_flags", [])) for r in ok),
+        "sanity_flags": sum(len(r.get("sanity_flags", [])) for r in ok),
     }
+    worst = sorted(((r["ticker"], m) for r in ok for m in r.get("mm", [])),
+                   key=lambda tm: -abs(tm[1]["ours"] - tm[1]["ref"]))[:20]
+    agg["mm_worst20"] = [{"ticker": t, **m} for t, m in worst]
     per_metric = {}
     for r in ok:
         n = len(r["expected_years"])
@@ -473,7 +547,8 @@ def aggregate(results, gold_result=None):
 def print_scores(set_name, agg):
     print(f"\n=== {set_name}: {agg['companies']} companies ({len(agg['errors'])} errors{': ' + ', '.join(agg['errors']) if agg['errors'] else ''}) ===")
     for k in ("headline_fill", "scale_errors", "split_rows", "junk_rows", "empty_rows_pct", "split_suspect_pct",
-              "partial_rows_pct", "confirmed_pct", "green_pct"):
+              "partial_rows_pct", "confirmed_pct", "green_pct", "metric_mismatch_15", "metric_mismatch_5",
+              "eps_profit_flags", "sanity_flags"):
         print(f"  {k:16} {agg[k]}" + (f"  (of {agg['scale_checked']} checked; {agg['reference_outliers']} reference "
                                       f"outlier(s) not counted)" if k == "scale_errors" else ""))
     if "gold_split_items" in agg:
@@ -509,6 +584,21 @@ def main():
 
     if "--download-only" in args:
         download_set(companies)
+        return
+    if "--ext-only" in args:  # (re)fetch the NSE/Screener references, no parsing
+        use_screener_cache()
+        for c in companies:
+            t = c["ticker"]
+            ext_file, shared_ext = snap_path(set_name, t).replace(".json", ".ext.json"), _shared("ext", t, ".ext.json")
+            if os.path.exists(shared_ext) and _ext_ok(shared_ext) and "--refresh-external" not in args:
+                ext = json.load(open(shared_ext, encoding="utf-8"))
+            else:
+                ext = external_revenue(t)
+            for path in (ext_file, shared_ext):
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(ext, f, indent=1)
+            print(f"  {t:12} nse {len(ext.get('nse_all', {}).get('Net profit', {}))} yrs, screener "
+                  f"{len(ext.get('screener_all', {}).get('Net profit', {}))} yrs", flush=True)
         return
     if "--score-only" not in args:
         workers = int(opt("--workers", 3))

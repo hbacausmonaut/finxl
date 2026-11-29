@@ -1,0 +1,11 @@
+{
+ "about": "Definition gaps that are not parser errors, excluded from metric_mismatch. Each entry needs a written reason; reviewed by chat.",
+ "entries": [
+  {
+   "ticker": "ADANIPORTS",
+   "metric": "Revenue from operations",
+   "year": 2020,
+   "reason": "Screener adds the Rs 434 cr gain on infrastructure development (Dhamra LNG), which the report prints as a separate line under revenue."
+  }
+ ]
+}

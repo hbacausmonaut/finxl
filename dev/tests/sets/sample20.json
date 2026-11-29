@@ -1,0 +1,72 @@
+{
+ "name": "SAMPLE20",
+ "about": "Harsh's 20 sample companies reviewed 2026-11-29 (CHAT_HANDOFF item 9). Not a holdout: checked headline-by-headline against NSE after each merge.",
+ "as_of": "2026-11-29",
+ "years": [
+  2017,
+  2026
+ ],
+ "scope": "consolidated",
+ "companies": [
+  {
+   "ticker": "APOLLOHOSP"
+  },
+  {
+   "ticker": "EICHERMOT"
+  },
+  {
+   "ticker": "INDIGO"
+  },
+  {
+   "ticker": "POWERGRID"
+  },
+  {
+   "ticker": "ADANIPORTS"
+  },
+  {
+   "ticker": "BEL"
+  },
+  {
+   "ticker": "ETERNAL"
+  },
+  {
+   "ticker": "MAXHEALTH"
+  },
+  {
+   "ticker": "NESTLEIND"
+  },
+  {
+   "ticker": "ONGC"
+  },
+  {
+   "ticker": "COALINDIA"
+  },
+  {
+   "ticker": "DRREDDY"
+  },
+  {
+   "ticker": "JSWSTEEL"
+  },
+  {
+   "ticker": "M&M"
+  },
+  {
+   "ticker": "NTPC"
+  },
+  {
+   "ticker": "RELIANCE"
+  },
+  {
+   "ticker": "TATACONSUM"
+  },
+  {
+   "ticker": "TITAN"
+  },
+  {
+   "ticker": "TMPV"
+  },
+  {
+   "ticker": "ULTRACEMCO"
+  }
+ ]
+}
