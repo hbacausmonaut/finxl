@@ -273,17 +273,19 @@ def test_excel_and_run_json(tmp_path):
     wb = load_workbook(out)
     cf = wb[finxl.SHEET_NAMES[("consolidated", "cf")]]
     cell = next(c for c in cf["B"] if c.value == 125.0)
-    # "Profit before tax" is a total row: grey fill kept, the status is the font colour
-    assert cell.font.color.rgb.endswith(finxl.PROOF_FONT["red"]) and "tie-out conflict" in cell.comment.text
-    pl = wb[finxl.SHEET_NAMES[("consolidated", "pl")]]
-    assert next(c for c in pl["B"] if c.value == 1000.0).fill.fgColor.rgb.endswith(finxl.PROOF_FILL["amber"])
-    # total rows keep their grey fill; the status is the font colour
+    # chat 2026-11-29: no status colours for users; the status stays in run.json
+    status_rgb = {"E2EFDA", "FFF2CC", "FFC7CE", "FFF2A8", "FCD5B4", "C00000", "375623", "9C5700"}
+    for ws in wb.worksheets:
+        for line in ws.iter_rows():
+            for c in line:
+                assert str(c.fill.fgColor.rgb)[-6:] not in status_rgb, (ws.title, c.coordinate)
+                assert c.font.color is None or str(c.font.color.rgb)[-6:] not in status_rgb, (ws.title, c.coordinate)
+    assert cell.comment is None or "Red" not in cell.comment.text
     bsh = wb[finxl.SHEET_NAMES[("consolidated", "bs")]]
-    tot = next(c for c in bsh["B"] if c.value == 500.0)
-    assert tot.fill.fgColor.rgb.endswith(finxl.DGREY) and tot.font.color.rgb.endswith(finxl.PROOF_FONT["green"])
-    assert "(red)" in finxl.quality_line([{"quality": {**sources[0]["quality"], "failed_totals": 1}}] + sources)
-    legend = [c.value for c in wb["Quality"]["A"] if isinstance(c.value, str) and c.value.startswith("Cell colours")]
-    assert legend and "red = a conflict" in legend[0]
+    assert next(c for c in bsh["B"] if c.value == 500.0).fill.fgColor.rgb.endswith(finxl.DGREY)  # totals stay grey
+    line = finxl.quality_line([{"quality": {**sources[0]["quality"], "failed_totals": 1}}] + sources)
+    assert not any(w in line for w in ("red", "yellow", "orange", "green", "amber"))
+    assert not any(isinstance(c.value, str) and "colour" in c.value.lower() for c in wb["Quality"]["A"])
     r = serialize._row("cf", m[("consolidated", "cf")][1])
     assert r["proof"] == {Y: "red"} and "125.00" in r["proofWhy"][Y]
     # engine.json round trip keeps int years
@@ -293,11 +295,31 @@ def test_excel_and_run_json(tmp_path):
     assert merged[("consolidated", "cf")][0]["proof"] == {Y: "green"}
 
 
-def test_workbook_without_status_keeps_old_colours(tmp_path):
-    """Runs saved before Phase 3 (no proof): totals that fail stay yellow, no legend line."""
+def test_failed_total_has_a_note_and_no_fill(tmp_path):
     from openpyxl import load_workbook
     pl = [row("Revenue from operations", 100.0), row("Total income", 101.0, status="fail")]
     out = tmp_path / "t.xlsx"
     finxl.write_workbook(str(out), "Co", "CO", "", [Y], book(pl), [], ["consolidated"])
     ws = load_workbook(out)[finxl.SHEET_NAMES[("consolidated", "pl")]]
-    assert next(c for c in ws["B"] if c.value == 101.0).fill.fgColor.rgb.endswith(finxl.FLAG_FAIL)
+    c = next(c for c in ws["B"] if c.value == 101.0)
+    assert c.fill.fgColor.rgb[-6:] != "FFF2A8" and "does not equal" in c.comment.text
+
+
+def test_unit_warning_only_for_years_from_an_unclear_report(tmp_path):
+    from openpyxl import load_workbook
+    pl = [row("Revenue from operations", 100.0, src=Y), row("Total income", 100.0, src=Y)]
+    pl[0]["values"][Y - 1], pl[0]["src"][Y - 1] = 90.0, Y  # comparative from the FY report: verified
+    src = lambda fy, check: {"fy": fy, "scope": "consolidated", "statement": ar_extract.KINDS["pl"], "pages": "1",
+                             "method": "text", "check": check, "url": "", "quality": None}
+    sources = [src(Y, "CHECK: unit unclear (revenue doesn't match Screener at any standard unit)"), src(Y - 1, "OK")]
+    m = book(pl)
+    assert finxl.unit_unverified(m, sources) == {("consolidated", "pl"): [Y - 1, Y]}
+    sources[0]["check"] = "OK"
+    assert finxl.unit_warnings(m, sources) == []
+    sources[0]["check"] = "CHECK: unit unclear (revenue doesn't match Screener at any standard unit)"
+    pl[0]["src"][Y - 1] = Y - 1
+    assert finxl.unit_warnings(m, sources) == [f"FY{Y}: the unit of this year's figures could not be verified."]
+    out = tmp_path / "t.xlsx"
+    finxl.write_workbook(str(out), "Co", "CO", "", [Y - 1, Y], m, sources, ["consolidated"])
+    q = [c.value for c in load_workbook(out)["Quality"]["A"] if c.value]
+    assert f"FY{Y}: the unit of this year's figures could not be verified." in q

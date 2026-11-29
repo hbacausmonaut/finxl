@@ -354,13 +354,11 @@ function Legend() {
       <span>Select any figure to see where it came from.</span>
       {settings.showTicks && (
         <span className="flex items-center gap-1">
-          <CheckIcon weight="bold" className="size-3 text-good" /> confirmed by a total
+          <CheckIcon weight="bold" className="size-3 text-ink-3" /> confirmed by a total
         </span>
       )}
       <span className="flex items-center gap-1">
-        <span className="grid size-4 place-items-center rounded-[3px] bg-warn/30">
-          <WarningIcon weight="fill" className="size-2.5 text-warn-ink" />
-        </span>
+        <WarningIcon className="size-3 text-ink-3" />
         total doesn&rsquo;t add up
       </span>
       {Object.keys(book.restatements).length > 0 && (
